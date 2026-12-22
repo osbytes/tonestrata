@@ -1,0 +1,22 @@
+# Runs the published image; no source needed.
+#   cp .env.example .env
+#   docker compose up -d      # http://localhost:8787
+services:
+  app:
+    image: ${APP_IMAGE:-ghcr.io/osbytes/tonestrata:latest}
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PORT: 8787
+    ports:
+      - "${PUBLISH:-8787}:8787"
+    volumes:
+      - cache:/cache
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: local
+
+volumes:
+  cache:

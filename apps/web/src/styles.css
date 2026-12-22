@@ -1,0 +1,225 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+:root {
+  color-scheme: light dark;
+  --radius: 0.5rem;
+  --background: light-dark(#e9ede8, #101715);
+  --foreground: light-dark(#16211e, #e8eeea);
+  --card: light-dark(#f6f8f5, #18211e);
+  --card-foreground: var(--foreground);
+  --popover: light-dark(#fbfcfa, #1b2622);
+  --popover-foreground: var(--foreground);
+  --primary: light-dark(#16211e, #e8eeea);
+  --primary-foreground: light-dark(#f6f8f5, #101715);
+  --secondary: light-dark(#d9e0da, #26332e);
+  --secondary-foreground: var(--foreground);
+  --muted: light-dark(#d9e0da, #202b27);
+  --muted-foreground: light-dark(#4c5a55, #a3b2ac);
+  --accent: light-dark(#d9e0da, #26332e);
+  --accent-foreground: var(--foreground);
+  --destructive: light-dark(#a02a14, #ff9d85);
+  --border: light-dark(#c3ccc6, #33403b);
+  --input: light-dark(#75827d, #6c7c76);
+  --ring: light-dark(#16211e, #e8eeea);
+  --code-call: light-dark(#1d5a86, #8cc7ef);
+  --code-string: light-dark(#2c6536, #a3d6a0);
+  --code-number: light-dark(#8a4a08, #f0bd7c);
+}
+
+@theme inline {
+  --font-sans: "Schibsted Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Commit Mono", ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    /* For the few scrollers a library draws itself, such as the editor's suggestions. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  button:not(:disabled),
+  [role="button"],
+  [role="option"],
+  [role="tab"] {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* High contrast removes shadows and background colours, which otherwise show focus and what is on. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  [data-state="on"],
+  [data-state="checked"],
+  [data-slot="slider-range"] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+}
+
+/* The pattern editor. CodeMirror brings its own classes, so it is themed here rather than with utilities, and
+   outside any layer and with doubled classes: its own styles load later and would win. */
+.cm-editor.cm-editor {
+  font: 400 0.875rem / 1.6 var(--font-mono);
+  &.cm-focused {
+    outline: none;
+  }
+  .cm-scroller {
+    font: inherit;
+    overflow: visible;
+  }
+  .cm-content {
+    padding: 0.5rem 0;
+    min-height: 12.9rem;
+    caret-color: var(--foreground);
+  }
+  .cm-line {
+    padding: 0 0.75rem;
+  }
+  .cm-cursor {
+    border-left: 2px solid var(--foreground);
+  }
+  .cm-selectionLayer .cm-selectionBackground,
+  &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground {
+    background: color-mix(in oklab, var(--code-call) 28%, transparent);
+  }
+  &.cm-focused .cm-matchingBracket {
+    background: color-mix(in oklab, var(--foreground) 14%, transparent);
+  }
+  /* The string's own colour sits on a span inside these. */
+  :is(.cm-mini-operator, .cm-mini-rest, .cm-mini-operator *, .cm-mini-rest *) {
+    color: var(--muted-foreground);
+  }
+  :is(.cm-mini-number, .cm-mini-number *) {
+    color: var(--code-number);
+  }
+  .cm-no-effect {
+    text-decoration: underline dotted;
+    opacity: 0.7;
+  }
+  .cm-lintRange-error {
+    background: none;
+    text-decoration: underline wavy var(--destructive);
+    text-underline-offset: 3px;
+    text-decoration-skip-ink: none;
+  }
+}
+.cm-tooltip.cm-tooltip.cm-tooltip {
+  z-index: 60;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+.cm-tooltip.cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-width: min(24rem, 90vw);
+  max-height: 15rem;
+  /* CodeMirror scrolls this list itself, so its bar is drawn to match the ScrollArea component. */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  &::-webkit-scrollbar {
+    width: 10px;
+  }
+  &::-webkit-scrollbar-thumb {
+    border: 2px solid var(--popover);
+    border-radius: 5px;
+    background: var(--input);
+  }
+  font-family: var(--font-mono);
+  & > li {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.3rem 0.6rem;
+    @media (pointer: coarse) {
+      padding-block: 0.65rem;
+    }
+  }
+  & > li[aria-selected] {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+  & > completion-section {
+    position: sticky;
+    top: 0;
+    padding: 0.35rem 0.6rem;
+    border: 0;
+    opacity: 1;
+    background: var(--popover);
+    color: var(--muted-foreground);
+    font: 500 0.75rem var(--font-sans);
+  }
+}
+.cm-completionMatchedText {
+  font-weight: 700;
+  text-decoration: none;
+}
+.cm-completionDetail {
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-style: normal;
+  text-overflow: ellipsis;
+}
+.cm-tooltip.cm-tooltip.cm-completionInfo {
+  max-width: 16rem;
+  padding: 0.5rem 0.7rem;
+  line-height: 1.4;
+}
+.cm-help,
+.cm-diagnostic {
+  max-width: 20rem;
+  padding: 0.5rem 0.7rem;
+  line-height: 1.4;
+}
+.cm-help code {
+  font: 0.8125rem var(--font-mono);
+  color: var(--code-call);
+}
+.cm-diagnostic-error {
+  border-left: 3px solid var(--destructive);
+}

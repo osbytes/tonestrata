@@ -1,0 +1,24 @@
+# Security updates for packages, and a monthly look at pinned actions and base images. Majors are moved by hand.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    # No routine bumps; security updates still come.
+    open-pull-requests-limit: 0
+    groups:
+      security: { applies-to: security-updates, patterns: ["*"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    groups:
+      actions: { patterns: ["*"] }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }
+    ignore:
+      - { dependency-name: "*", update-types: ["version-update:semver-major"] }

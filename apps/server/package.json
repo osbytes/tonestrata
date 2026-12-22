@@ -1,0 +1,21 @@
+{
+  "name": "@tonestrata/server",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "build": "node build.mjs",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@resvg/resvg-js": "2.6.2",
+    "@tonestrata/core": "workspace:*",
+    "commander": "15.1.0",
+    "hono": "5.0.5",
+    "zod": "4.6.7"
+  }
+}

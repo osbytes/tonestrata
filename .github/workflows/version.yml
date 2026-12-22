@@ -1,0 +1,48 @@
+# Keeps a "Release" pull request open that collects the changesets on main. Merging it tags the version, and the tag
+# starts release.yml.
+#
+# Needs secrets.RELEASE_TOKEN: a fine-grained token with contents and pull-requests write on this repository. A tag
+# pushed with GITHUB_TOKEN would not start another workflow.
+name: version
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      HAS_TOKEN: ${{ secrets.RELEASE_TOKEN != '' }}
+    steps:
+      - if: env.HAS_TOKEN != 'true'
+        run: echo "::warning::RELEASE_TOKEN is not set, so nothing can be released. See docs/RELEASING.md."
+      # The token stays in .git/config, because the steps below push with it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.HAS_TOKEN == 'true'
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_TOKEN }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: env.HAS_TOKEN == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: env.HAS_TOKEN == 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+      - if: env.HAS_TOKEN == 'true'
+        run: pnpm install --frozen-lockfile
+      - uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        if: env.HAS_TOKEN == 'true'
+        with:
+          github-token: ${{ secrets.RELEASE_TOKEN }}
+          pr-title: Release
+          commit-message: Release
+          version-script: pnpm release:version
+          publish-script: pnpm release:tag

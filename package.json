@@ -1,0 +1,36 @@
+{
+  "name": "tonestrata",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@11.17.0",
+  "scripts": {
+    "dev": "pnpm --filter @tonestrata/web build:embed && pnpm --parallel --filter @tonestrata/web --filter @tonestrata/server dev",
+    "build": "pnpm --filter @tonestrata/web build && pnpm --filter @tonestrata/server build",
+    "start": "pnpm --filter @tonestrata/server start",
+    "tonestrata": "tsx apps/server/src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "vitest run",
+    "vet": "tsx scripts/vet-presets.ts",
+    "calibrate": "tsx scripts/calibrate-trims.ts",
+    "changeset": "changeset",
+    "release:version": "changeset version && pnpm install --lockfile-only",
+    "release:tag": "sh scripts/release-tag.sh"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@changesets/cli": "^3.2.0",
+    "@types/node": "^22.0.0",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2",
+    "xmllint-wasm": "^5.3.0"
+  }
+}

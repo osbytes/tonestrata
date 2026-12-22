@@ -1,0 +1,11 @@
+.git
+.github
+.changeset
+docs
+deploy
+**/.env
+.cache
+.claude
+**/node_modules
+**/dist
+apps/web/public/embed
