@@ -8,6 +8,7 @@ import { prefersLessMotion, StrataPainter } from '../strata.ts';
 import { IconButton, useDrawing, ValueInput } from './fields.tsx';
 import { removeSound } from './removeSound.ts';
 import { SoundMenu } from './SoundMenu.tsx';
+import { useSoundDrop } from './soundDrag.ts';
 import { studio, usePlayer, useStudio } from './store.ts';
 import { PERCENT, percent } from './units.ts';
 
@@ -15,14 +16,42 @@ const DRAG_START_PX = 4;
 /** Buttons on a stratum take its ink colour, whatever the theme. */
 const ON_ROCK = 'hover:bg-current/15 hover:text-current dark:hover:bg-current/15 focus-visible:ring-current';
 
-/** The scene as strata. Drag a stratum sideways to set its level; its thickness follows. */
+/** The board: the scene as strata, or a place to start one. Sounds from the library can be dropped on both. */
 export function Mixer({ onAdd }: { onAdd: () => void }) {
+  const { scene } = useStudio();
+  return scene.layers.length === 0 ? <EmptyBoard onAdd={onAdd} /> : <Strata />;
+}
+
+function EmptyBoard({ onAdd }: { onAdd: () => void }) {
+  const { gap, handlers } = useSoundDrop();
+  return (
+    <div
+      className={cn(
+        'flex min-h-72 flex-1 flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-input p-6 text-center',
+        gap && 'border-solid border-ring bg-accent',
+      )}
+      {...handlers}
+    >
+      <p>Nothing here yet. Describe a sound below, or add one.</p>
+      <Button variant="outline" data-add-sound="" onClick={onAdd}>
+        <Plus /> Add a sound
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Drag a stratum sideways to set its level; its thickness follows. On its own, so that the painter and what watches
+ * the size start again with a new canvas after the board was empty.
+ */
+function Strata() {
   const { scene, selected, solo } = useStudio();
   const { status, problems } = usePlayer();
   const list = useRef<HTMLUListElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const painter = useRef<StrataPainter>(undefined);
   const phase = useRef(0);
+  const { gap, handlers } = useSoundDrop(list);
 
   useDrawing(
     () => {
@@ -40,19 +69,8 @@ export function Mixer({ onAdd }: { onAdd: () => void }) {
     list,
   );
 
-  if (scene.layers.length === 0) {
-    return (
-      <div className="flex min-h-72 flex-1 flex-col items-center justify-center gap-4 rounded-lg border border-dashed border-input p-6 text-center">
-        <p>Nothing here yet. Describe a sound below, or add one.</p>
-        <Button variant="outline" data-add-sound="" onClick={onAdd}>
-          <Plus /> Add a sound
-        </Button>
-      </div>
-    );
-  }
-
   return (
-    <div className="relative flex min-h-72 flex-[1_0_auto] overflow-hidden rounded-lg">
+    <div className="relative flex min-h-72 flex-[1_0_auto] overflow-hidden rounded-lg" {...handlers}>
       {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: a canvas cannot be focused */}
       <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
       <ul ref={list} aria-label="Sounds in this scene" className="relative flex min-w-0 flex-1 flex-col">
@@ -68,6 +86,14 @@ export function Mixer({ onAdd }: { onAdd: () => void }) {
           />
         ))}
       </ul>
+      {gap && (
+        <div
+          className="pointer-events-none absolute inset-x-0 h-1 -translate-y-1/2 bg-foreground ring-2 ring-background"
+          // Kept whole at the edges, where the board would cut it off.
+          style={{ top: `clamp(4px, ${gap.top}px, 100% - 4px)` }}
+          aria-hidden="true"
+        />
+      )}
     </div>
   );
 }

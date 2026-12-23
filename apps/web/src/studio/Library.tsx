@@ -11,6 +11,7 @@ import {
 } from '@tonestrata/core/scene';
 import { aboutLayer, search, searchPresets } from '@tonestrata/core/search';
 import { decodeScene } from '@tonestrata/core/share';
+import { cn } from 'cn';
 import { CodeXml, Plus, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { IconButton } from './fields.tsx';
+import { type Carried, dragSource } from './soundDrag.ts';
 import { studio, useStudio } from './store.ts';
 
 const PANEL = 'flex min-h-0 flex-col gap-2';
@@ -29,10 +31,13 @@ export const Library = memo(function Library({
   tab,
   onTab,
   onPick,
+  canDrag,
 }: {
   tab: Tab;
   onTab: (tab: Tab) => void;
   onPick: () => void;
+  /** Whether the board is in view beside the library, to drag things onto. */
+  canDrag: boolean;
 }) {
   return (
     <Tabs value={tab} onValueChange={(next) => onTab(next as Tab)} className="min-h-0 flex-1 gap-3">
@@ -42,13 +47,13 @@ export const Library = memo(function Library({
         <TabsTrigger value="saved">Saved</TabsTrigger>
       </TabsList>
       <TabsContent value="scenes" className={PANEL}>
-        <Scenes onPick={onPick} />
+        <Scenes onPick={onPick} canDrag={canDrag} />
       </TabsContent>
       <TabsContent value="sounds" className={PANEL}>
-        <Sounds onPick={onPick} />
+        <Sounds onPick={onPick} canDrag={canDrag} />
       </TabsContent>
       <TabsContent value="saved" className={PANEL}>
-        <Saved onPick={onPick} />
+        <Saved onPick={onPick} canDrag={canDrag} />
       </TabsContent>
     </Tabs>
   );
@@ -71,7 +76,7 @@ function GroupHeading({ children }: { children: ReactNode }) {
 function Core({ scene }: { scene: Scene }) {
   const shares = thickness(scene.layers);
   return (
-    <span className="flex h-12 w-7 flex-none flex-col overflow-hidden rounded-sm" aria-hidden="true">
+    <span className="flex h-14 w-11 flex-none flex-col overflow-hidden rounded-sm" aria-hidden="true">
       {scene.layers.map((layer, index) => (
         <span key={index} style={{ background: layerColor(layer), flexGrow: shares[index] }} />
       ))}
@@ -79,26 +84,55 @@ function Core({ scene }: { scene: Scene }) {
   );
 }
 
+/**
+ * An item that can be clicked or dragged onto the board. The item takes the pointer and lets it through its main
+ * button, which is there for the keyboard and screen readers: Firefox does not drag anything by a button.
+ */
+function LibraryItem({
+  sounds,
+  canDrag,
+  onPick,
+  className,
+  children,
+}: {
+  sounds: Carried;
+  canDrag: boolean;
+  onPick: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: keys press the button inside, and its click arrives here
+    <li
+      className={cn('group relative cursor-pointer rounded-md select-none hover:bg-accent', className)}
+      onClick={onPick}
+      {...(canDrag && dragSource(sounds))}
+    >
+      {children}
+    </li>
+  );
+}
+
 function SceneItem({
   scene,
+  canDrag,
   onOpen,
-  onBorrow,
   onRemove,
 }: {
   scene: Scene;
+  canDrag: boolean;
   onOpen: () => void;
-  onBorrow: () => void;
   onRemove?: () => void;
 }) {
+  const sounds = { layers: scene.layers, from: scene.title };
   return (
-    <li className="-ml-2 flex items-center">
+    <LibraryItem sounds={sounds} canDrag={canDrag} onPick={onOpen} className="-ml-2 flex items-center">
       <button
         type="button"
-        className="flex min-h-15 min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
-        onClick={onOpen}
+        className="pointer-events-none flex min-h-17 min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-1.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <Core scene={scene} />
-        <span>
+        <span className="min-w-0">
           <span className="block leading-tight font-medium">{scene.title}</span>
           {scene.description && (
             <span className="block text-sm leading-snug text-pretty text-muted-foreground">
@@ -107,13 +141,31 @@ function SceneItem({
           )}
         </span>
       </button>
-      <IconButton icon={Plus} label={`Add the sounds of ${scene.title} to this scene`} onClick={onBorrow} />
-      {onRemove && <IconButton icon={Trash2} label={`Delete ${scene.title}`} onClick={onRemove} />}
-    </li>
+      {/* Over the core sample, which is as big. The disc keeps the plus readable on any rock. */}
+      <IconButton
+        className="absolute top-1/2 left-2 h-14 w-11 -translate-y-1/2 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-transparent focus-visible:opacity-100 dark:hover:bg-transparent pointer-coarse:h-14 pointer-coarse:w-11 pointer-coarse:opacity-100 [&_svg]:size-7 [&_svg]:rounded-full [&_svg]:bg-background/85 [&_svg]:p-1 [&_svg]:text-foreground hover:[&_svg]:bg-background"
+        icon={Plus}
+        label={`Add the sounds of ${scene.title} to this scene`}
+        onClick={(event) => {
+          event.stopPropagation();
+          studio.addLayers(scene.layers, scene.title);
+        }}
+      />
+      {onRemove && (
+        <IconButton
+          icon={Trash2}
+          label={`Delete ${scene.title}`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onRemove();
+          }}
+        />
+      )}
+    </LibraryItem>
   );
 }
 
-function Scenes({ onPick }: { onPick: () => void }) {
+function Scenes({ onPick, canDrag }: { onPick: () => void; canDrag: boolean }) {
   const [query, setQuery] = useState('');
   const found = useMemo(() => (query.trim() ? searchPresets(query) : PRESETS), [query]);
   // While searching, the category with the best match comes first.
@@ -141,8 +193,8 @@ function Scenes({ onPick }: { onPick: () => void }) {
                   <SceneItem
                     key={preset.id}
                     scene={preset.scene}
+                    canDrag={canDrag}
                     onOpen={() => open(preset)}
-                    onBorrow={() => studio.addLayers(preset.scene.layers, preset.scene.title)}
                   />
                 ))}
               </ul>
@@ -229,7 +281,7 @@ const SOUND_OPTIONS = SOUND_GROUPS.flatMap(({ title, items }) =>
   items.map(({ name, layer }) => ({ label: name, group: title, layer, about: aboutLayer(layer, name) })),
 );
 
-function Sounds({ onPick }: { onPick: () => void }) {
+function Sounds({ onPick, canDrag }: { onPick: () => void; canDrag: boolean }) {
   const [query, setQuery] = useState('');
   const groups = useMemo(() => {
     const found = search(SOUND_OPTIONS, query);
@@ -261,15 +313,19 @@ function Sounds({ onPick }: { onPick: () => void }) {
             <GroupHeading>{title}</GroupHeading>
             <ul className="grid grid-cols-2">
               {items.map(({ label: name, layer }) => (
-                <li key={name}>
+                <LibraryItem
+                  key={name}
+                  sounds={{ layers: [layer] }}
+                  canDrag={canDrag}
+                  onPick={() => {
+                    studio.addLayers([layer]);
+                    onPick();
+                  }}
+                >
                   <Button
                     variant="ghost"
-                    className="h-full min-h-10 w-full justify-start px-2 py-1.5 text-left leading-tight font-normal whitespace-normal pointer-coarse:h-full pointer-coarse:min-h-11"
+                    className="pointer-events-none h-full min-h-10 w-full justify-start px-2 py-1.5 text-left leading-tight font-normal whitespace-normal pointer-coarse:h-full pointer-coarse:min-h-11"
                     aria-label={`Add ${name}`}
-                    onClick={() => {
-                      studio.addLayers([layer]);
-                      onPick();
-                    }}
                   >
                     <span
                       className="size-3.5 flex-none rounded-xs"
@@ -278,7 +334,7 @@ function Sounds({ onPick }: { onPick: () => void }) {
                     />
                     <span className="min-w-0 wrap-anywhere">{name}</span>
                   </Button>
-                </li>
+                </LibraryItem>
               ))}
             </ul>
           </section>
@@ -310,7 +366,7 @@ function SearchBox({
   );
 }
 
-function Saved({ onPick }: { onPick: () => void }) {
+function Saved({ onPick, canDrag }: { onPick: () => void; canDrag: boolean }) {
   const { saved } = useStudio();
   const scenes = useMemo(
     () =>
@@ -339,11 +395,11 @@ function Saved({ onPick }: { onPick: () => void }) {
             <SceneItem
               key={payload}
               scene={scene}
+              canDrag={canDrag}
               onOpen={() => {
                 studio.open(scene, `Opened ${scene.title}`);
                 onPick();
               }}
-              onBorrow={() => studio.addLayers(scene.layers, scene.title)}
               onRemove={() => studio.removeSaved(payload)}
             />
           ))}
