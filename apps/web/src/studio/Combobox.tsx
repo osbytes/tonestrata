@@ -1,3 +1,4 @@
+import { type Searchable, search } from '@tonestrata/core/search';
 import { cn } from 'cn';
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
@@ -11,7 +12,10 @@ import {
   CommandList,
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { fuzzySearch, type Option } from './fuzzy.ts';
+
+interface Option<T extends string> extends Searchable {
+  value: T;
+}
 
 interface Shared<T extends string> {
   id?: string;
@@ -32,11 +36,11 @@ export function Combobox<T extends string>(props: Shared<T> & Choosing<T>) {
   const { id, label, options, disabled, className, children } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const search = useRef<HTMLInputElement>(null);
+  const searchBox = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const chosen: readonly T[] = props.multiple ? props.value : [props.value];
   const names = options.filter(({ value }) => chosen.includes(value)).map((option) => option.label);
-  const found = useMemo(() => fuzzySearch(options, query), [options, query]);
+  const found = useMemo(() => search(options, query), [options, query]);
   // While searching the best match comes first, whatever its group.
   const groups = query.trim() ? [undefined] : [...new Set(options.map(({ group }) => group))];
 
@@ -91,13 +95,13 @@ export function Combobox<T extends string>(props: Shared<T> & Choosing<T>) {
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           // On a touch screen the keyboard would cover the list, so it waits for a tap on the search box.
-          if (query || !matchMedia('(pointer: coarse)').matches) search.current?.focus();
+          if (query || !matchMedia('(pointer: coarse)').matches) searchBox.current?.focus();
           else list.current?.focus();
         }}
       >
         <Command shouldFilter={false} defaultValue={chosen[0]} label={label}>
           <CommandInput
-            ref={search}
+            ref={searchBox}
             value={query}
             onValueChange={setQuery}
             placeholder="Search"

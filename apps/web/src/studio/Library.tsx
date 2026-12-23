@@ -1,5 +1,5 @@
 import { layerColor, thickness } from '@tonestrata/core/cover';
-import { CATEGORIES, PRESETS, type Preset, searchPresets } from '@tonestrata/core/presets';
+import { CATEGORIES, PRESETS, type Preset } from '@tonestrata/core/presets';
 import {
   capitalize,
   Layer,
@@ -9,6 +9,7 @@ import {
   TEXTURE_GROUPS,
   TIMBRES,
 } from '@tonestrata/core/scene';
+import { aboutLayer, search, searchPresets } from '@tonestrata/core/search';
 import { decodeScene } from '@tonestrata/core/share';
 import { Plus, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useMemo, useState } from 'react';
@@ -17,7 +18,6 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { IconButton } from './fields.tsx';
-import { fuzzySearch } from './fuzzy.ts';
 import { studio, useStudio } from './store.ts';
 
 const PANEL = 'flex min-h-0 flex-col gap-2';
@@ -116,6 +116,8 @@ function SceneItem({
 function Scenes({ onPick }: { onPick: () => void }) {
   const [query, setQuery] = useState('');
   const found = useMemo(() => (query.trim() ? searchPresets(query) : PRESETS), [query]);
+  // While searching, the category with the best match comes first.
+  const categories = query.trim() ? [...new Set(found.map(({ category }) => category))] : CATEGORIES;
   const open = (preset: Preset) => {
     studio.open(preset.scene, `Opened ${preset.scene.title}`);
     onPick();
@@ -129,9 +131,8 @@ function Scenes({ onPick }: { onPick: () => void }) {
             No scene matches “{query}”. Try describing it to the composer instead.
           </p>
         )}
-        {CATEGORIES.map((category) => {
+        {categories.map((category) => {
           const items = found.filter((preset) => preset.category === category);
-          if (items.length === 0) return null;
           return (
             <section key={category}>
               <GroupHeading>{category}</GroupHeading>
@@ -222,17 +223,18 @@ export const SOUND_GROUPS = SOUND_INPUTS.map(({ title, items }) => ({
 }));
 
 const SOUND_OPTIONS = SOUND_GROUPS.flatMap(({ title, items }) =>
-  items.map(({ name }) => ({ value: `${title}/${name}`, label: name, group: title })),
+  items.map(({ name, layer }) => ({ label: name, group: title, layer, about: aboutLayer(layer, name) })),
 );
 
 function Sounds({ onPick }: { onPick: () => void }) {
   const [query, setQuery] = useState('');
   const groups = useMemo(() => {
-    const found = new Set(fuzzySearch(SOUND_OPTIONS, query).map((option) => option.value));
-    return SOUND_GROUPS.map(({ title, items }) => ({
+    const found = search(SOUND_OPTIONS, query);
+    // The group with the best match comes first.
+    return [...new Set(found.map(({ group }) => group))].map((title) => ({
       title,
-      items: items.filter(({ name }) => found.has(`${title}/${name}`)),
-    })).filter(({ items }) => items.length > 0);
+      items: found.filter(({ group }) => group === title),
+    }));
   }, [query]);
   return (
     <>
@@ -245,7 +247,7 @@ function Sounds({ onPick }: { onPick: () => void }) {
           <section key={title}>
             <GroupHeading>{title}</GroupHeading>
             <ul className="grid grid-cols-2">
-              {items.map(({ name, layer }) => (
+              {items.map(({ label: name, layer }) => (
                 <li key={name}>
                   <Button
                     variant="ghost"

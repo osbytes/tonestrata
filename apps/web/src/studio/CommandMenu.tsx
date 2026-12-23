@@ -2,6 +2,7 @@ import { layerColor } from '@tonestrata/core/cover';
 import { linksFor } from '@tonestrata/core/exporters/embeds';
 import { PRESETS } from '@tonestrata/core/presets';
 import { type Layer, layerLabel, type Scene } from '@tonestrata/core/scene';
+import { aboutLayer, type Searchable, search, searchableScene } from '@tonestrata/core/search';
 import { decodeScene } from '@tonestrata/core/share';
 import {
   AudioLines,
@@ -46,7 +47,6 @@ import {
 import { DialogTitle } from '@/components/ui/dialog';
 import { type ServerInfo, useAi, voiceSettings } from './ai.ts';
 import { say } from './conversation.ts';
-import { fuzzySearch } from './fuzzy.ts';
 import { SOUND_GROUPS } from './Library.tsx';
 import { startLive } from './live.ts';
 import { removeSound } from './removeSound.ts';
@@ -54,10 +54,8 @@ import type { Panel } from './Studio.tsx';
 import { studio, usePlayer, useStudio } from './store.ts';
 import { shuffleScene, TIMERS } from './Transport.tsx';
 
-interface Action {
+interface Action extends Searchable {
   value: string;
-  label: string;
-  hint?: string;
   group: string;
   icon: ReactNode;
   keys?: string;
@@ -102,6 +100,7 @@ export function CommandMenu({
       {
         value: 'play',
         label: playing ? 'Pause' : 'Play',
+        also: playing ? 'stop silence' : 'start listen resume',
         group: 'Playing',
         icon: icon(playing ? Pause : Play),
         keys: 'Space',
@@ -110,6 +109,7 @@ export function CommandMenu({
       {
         value: 'timer',
         label: 'Sleep timer',
+        also: 'stop after countdown alarm minutes bedtime',
         group: 'Playing',
         icon: icon(Timer),
         hint: scene.session.minutes ? `Now ${scene.session.minutes} min` : 'Off',
@@ -118,6 +118,7 @@ export function CommandMenu({
       {
         value: 'louder',
         label: 'Volume up',
+        also: 'louder increase',
         group: 'Playing',
         icon: icon(Volume2),
         keys: 'K',
@@ -126,6 +127,7 @@ export function CommandMenu({
       {
         value: 'quieter',
         label: 'Volume down',
+        also: 'quieter softer decrease',
         group: 'Playing',
         icon: icon(Volume2),
         keys: 'J',
@@ -146,6 +148,7 @@ export function CommandMenu({
       {
         value: 'compose',
         label: 'Talk to the composer',
+        also: 'chat prompt describe ask write',
         group: 'Create',
         icon: icon(MessageCircle),
         keys: '/',
@@ -171,6 +174,7 @@ export function CommandMenu({
       {
         value: 'random',
         label: 'Open a random scene',
+        also: 'shuffle surprise dice',
         group: 'Create',
         icon: icon(Dices),
         keys: 'R',
@@ -190,6 +194,7 @@ export function CommandMenu({
             {
               value: 'undo',
               label: 'Undo',
+              also: 'back revert',
               group: 'Scene',
               icon: icon(Undo2),
               keys: 'Ctrl Z',
@@ -212,6 +217,7 @@ export function CommandMenu({
       {
         value: 'save',
         label: 'Save in this browser',
+        also: 'bookmark favourite favorite keep store',
         group: 'Scene',
         icon: icon(Bookmark),
         run: () => studio.saveScene(),
@@ -236,6 +242,7 @@ export function CommandMenu({
         value: 'details',
         label: 'Scene details',
         hint: 'Key, tempo, room, tone',
+        also: 'edit title name bpm scale reverb eq equaliser equalizer',
         group: 'Scene',
         icon: icon(SlidersHorizontal),
         run: () => onOpen('scene'),
@@ -244,6 +251,7 @@ export function CommandMenu({
       {
         value: 'copy',
         label: 'Copy link',
+        also: 'share url address',
         group: 'Share',
         icon: icon(Link),
         run: () => void copyLink(scene, server),
@@ -252,6 +260,7 @@ export function CommandMenu({
         value: 'share',
         label: 'Share or embed',
         hint: 'Discord, Telegram, web page',
+        also: 'send post friends website iframe',
         group: 'Share',
         icon: icon(Share2),
         run: () => onOpen('share'),
@@ -260,6 +269,7 @@ export function CommandMenu({
         value: 'export',
         label: 'Export',
         hint: 'WAV, MP3, MIDI, Strudel',
+        also: 'download audio file record render stems video',
         group: 'Share',
         icon: icon(Download),
         run: () => onOpen('export'),
@@ -268,6 +278,7 @@ export function CommandMenu({
         value: 'import',
         label: 'Import',
         hint: 'Audio, MIDI, Strudel, scene',
+        also: 'upload load file',
         group: 'Share',
         icon: icon(Upload),
         run: () => onOpen('import'),
@@ -278,6 +289,7 @@ export function CommandMenu({
         label: layerLabel(layer),
         hint: layer.mute ? 'Muted' : `${Math.round(layer.level * 100)}%`,
         group: 'In this scene',
+        about: aboutLayer(layer),
         icon: swatch(layer),
         page: index,
       })),
@@ -286,6 +298,7 @@ export function CommandMenu({
         value: 'settings',
         label: 'Settings',
         hint: 'Model, keys, live voice, hearing',
+        also: 'preferences options configure api',
         group: 'App',
         icon: icon(Cog),
         run: () => onOpen('settings'),
@@ -293,6 +306,7 @@ export function CommandMenu({
       {
         value: 'shortcuts',
         label: 'Keyboard shortcuts',
+        also: 'hotkeys help keys',
         group: 'App',
         icon: icon(Keyboard),
         keys: '?',
@@ -311,6 +325,7 @@ export function CommandMenu({
             label: saved.title,
             hint: saved.description,
             group: 'Saved',
+            ...searchableScene(saved),
             icon: icon(Bookmark),
             run: () => studio.open(saved, `Opened ${saved.title}`),
           },
@@ -326,6 +341,7 @@ export function CommandMenu({
         label: preset.scene.title,
         hint: preset.scene.description,
         group: preset.category,
+        ...searchableScene(preset.scene, preset.category),
         icon: preset.scene.layers[0] ? swatch(preset.scene.layers[0]) : icon(Layers),
         run: () => studio.open(preset.scene, `Opened ${preset.scene.title}`),
       })),
@@ -358,7 +374,7 @@ export function CommandMenu({
   const found = useMemo(() => {
     if (!typed) return actions;
     const everything = page === undefined ? [...actions, ...SOUNDS, ...scenes] : actions;
-    return (fuzzySearch(everything, typed) as Action[]).slice(0, RESULTS);
+    return search(everything, typed).slice(0, RESULTS);
   }, [typed, actions, page, scenes]);
   const groups = typed ? [undefined] : [...new Set(found.map((action) => action.group))];
 
@@ -465,6 +481,7 @@ const SOUNDS: Action[] = SOUND_GROUPS.flatMap(({ title, items }) =>
     label: name,
     hint: 'Add',
     group: title,
+    about: aboutLayer(layer, name),
     icon: swatch(layer),
     run: () => studio.addLayers([layer]),
   })),
@@ -485,11 +502,19 @@ function layerActions(layer: Layer, index: number, soloed: boolean): Action[] {
     {
       value: 'mute',
       label: layer.mute ? 'Unmute' : 'Mute',
+      also: 'silence quiet',
       group,
       icon: icon(layer.mute ? Volume2 : VolumeX),
       run: () => studio.editLayer(index, { mute: !layer.mute }),
     },
-    { value: 'duplicate', label: 'Duplicate', group, icon: icon(Plus), run: () => studio.addLayers([layer]) },
+    {
+      value: 'duplicate',
+      label: 'Duplicate',
+      also: 'copy',
+      group,
+      icon: icon(Plus),
+      run: () => studio.addLayers([layer]),
+    },
     ...(index > 0
       ? [{ value: 'up', label: 'Move up', group, icon: icon(Layers), run: () => studio.moveLayer(index, -1) }]
       : []),
@@ -504,7 +529,14 @@ function layerActions(layer: Layer, index: number, soloed: boolean): Action[] {
           },
         ]
       : []),
-    { value: 'remove', label: 'Remove', group, icon: icon(Trash2), run: () => removeSound(index) },
+    {
+      value: 'remove',
+      label: 'Remove',
+      also: 'delete',
+      group,
+      icon: icon(Trash2),
+      run: () => removeSound(index),
+    },
     ...[1, 0.75, 0.5, 0.25, 0.1].map((level) => ({
       value: `level-${level}`,
       label: `${level * 100}%`,

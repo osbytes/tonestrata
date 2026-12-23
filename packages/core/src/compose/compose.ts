@@ -23,11 +23,11 @@ import {
   EDIT_WORDS,
   FILLER,
   LESS,
-  LEXICON,
   type Meaning,
   MORE,
   NEGATIONS,
   NOT_TYPOS,
+  PHRASES,
   type Purpose,
 } from './lexicon.ts';
 import { plainWords } from './phrasing.ts';
@@ -65,8 +65,6 @@ interface Match {
   mute?: boolean;
 }
 
-const PHRASES = new Map<string, Meaning>();
-for (const entry of LEXICON) for (const term of entry.terms.split('|')) PHRASES.set(term, entry.meaning);
 const LONGEST_PHRASE = 5;
 const SINGLE_WORDS = [...PHRASES.keys()].filter((term) => !term.includes(' ') && term.length >= 4);
 

@@ -15,7 +15,8 @@ const { EXPORTS, LOCAL_TIME_LIMIT_MS, LONGEST_LOCAL_EXPORT, readScene, requireUn
   './studio.ts'
 );
 const { linksFor, SNIPPETS, snippetFor } = await import('@tonestrata/core/exporters/index');
-const { CATEGORIES, PRESETS, searchPresets } = await import('@tonestrata/core/presets');
+const { CATEGORIES, PRESETS } = await import('@tonestrata/core/presets');
+const { searchPresets } = await import('@tonestrata/core/search');
 type Scene = import('@tonestrata/core/scene').Scene;
 type Export = import('./studio.ts').Export;
 type Config = import('./config.ts').Config;

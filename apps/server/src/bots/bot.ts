@@ -1,4 +1,5 @@
-import { findPreset, type Preset, searchPresets } from '@tonestrata/core/presets';
+import { findPreset, type Preset } from '@tonestrata/core/presets';
+import { searchPresets } from '@tonestrata/core/search';
 import type { Hono } from 'hono';
 import type { Background } from '../background.ts';
 import type { Log } from '../observe/log.ts';

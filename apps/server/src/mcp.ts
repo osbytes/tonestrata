@@ -3,8 +3,9 @@ import { basename, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { changeInWords, changesBetween } from '@tonestrata/core/compose/changes';
 import { linksFor, SNIPPETS, snippetFor } from '@tonestrata/core/exporters/index';
-import { CATEGORIES, PRESETS, searchPresets } from '@tonestrata/core/presets';
+import { CATEGORIES, PRESETS } from '@tonestrata/core/presets';
 import { layerLabel, Scene } from '@tonestrata/core/scene';
+import { searchPresets } from '@tonestrata/core/search';
 import { compactScene, encodeScene, MAX_PAYLOAD_CHARS } from '@tonestrata/core/share';
 import * as z from 'zod';
 import about from '../package.json' with { type: 'json' };
@@ -93,7 +94,8 @@ export function createMcpServer(studio: Studio, origin: string, options: { local
     'list_presets',
     {
       title: 'List presets',
-      description: 'Lists ready-made scenes with their ids.',
+      description:
+        'Lists ready-made scenes with their ids. A search goes by meaning, forgives typos and puts the best first.',
       inputSchema: { search: z.string().max(100).optional(), category: z.enum(CATEGORIES).optional() },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

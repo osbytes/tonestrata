@@ -8,7 +8,7 @@
 | [@anthropic-ai/sdk](https://github.com/anthropics/anthropic-sdk-typescript)                                | Apache-2.0        | Optional Claude composer      |
 | [CodeMirror](https://codemirror.net) and Lezer                                                             | MIT               | Pattern editor                |
 | [shadcn/ui](https://ui.shadcn.com), Radix UI, cmdk, sonner, `cn`, tw-animate-css                           | MIT               | Interface components          |
-| class-variance-authority, [Fuse.js](https://www.fusejs.io)                                                 | Apache-2.0        | Interface components          |
+| class-variance-authority                                                                                   | Apache-2.0        | Interface components          |
 | [Tailwind CSS](https://tailwindcss.com), React, Vite                                                       | MIT               | Interface                     |
 | [Lucide](https://lucide.dev)                                                                               | ISC               | Icons                         |
 | [@tonejs/midi](https://github.com/Tonejs/Midi), acorn, fflate, fastest-levenshtein, zod                    | MIT               | Files, parsing and checks     |
