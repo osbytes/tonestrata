@@ -74,6 +74,12 @@ Or copy [deploy/.env.example](deploy/.env.example) to `deploy/.env` and run
 previews are built from it. Behind a proxy, set `TRUST_PROXY=true`. `/cache` holds only finished sounds and pictures, so
 it can be lost. To build the image yourself: `docker build -t tonestrata .`
 
+- **Checks**: `/health` says whether to restart it, `/ready` whether to send it visitors. When it is told to stop, it
+  finishes what is under way for up to `SHUTDOWN_SECONDS`.
+- **Log**: JSON on standard output. An error page shows an id that is in the log too.
+- **Traces and metrics**: set `OTEL_EXPORTER_OTLP_ENDPOINT` to your OpenTelemetry collector.
+- **Several servers**: set `REDIS_URL` so that they share the rate limits.
+
 Releases are made with changesets: see [docs/RELEASING.md](docs/RELEASING.md).
 
 ## Licence

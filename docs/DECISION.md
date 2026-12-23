@@ -38,3 +38,10 @@ times larger and does not support touch.
 
 **No database, login, translation layer or tRPC.** There is nothing to store and one small set of endpoints.
 Accounts would be worth their cost only for syncing saved scenes between devices, or a public gallery.
+
+**Redis only for several servers.** One server counts requests in memory. Several need one count, so `REDIS_URL` adds it.
+If Redis goes away each server counts for itself: a looser limit for a while is better than no service. Sounds and
+pictures stay on each server's disk, because any server can make them again.
+
+**Telemetry by hand.** Automatic instrumentation records whole addresses. Here those hold a person's scene, and for Telegram
+the bot's token. A few spans and metrics written out in `observe/` cover requests, renders, models, cache, limits and bots.

@@ -62,7 +62,7 @@ export function createMcpServer(studio: Studio, origin: string, options: { local
           .max(600)
           .describe('For example "rain on a tent with soft piano" or "add wind, less rain"'),
         scene: SceneReference.optional().describe('The scene to change. Leave out for a new one'),
-        ...(studio.config.model && {
+        ...(studio.model && {
           model: z
             .boolean()
             .default(false)
@@ -71,7 +71,7 @@ export function createMcpServer(studio: Studio, origin: string, options: { local
             ),
         }),
       },
-      annotations: { readOnlyHint: true, openWorldHint: studio.config.model !== undefined },
+      annotations: { readOnlyHint: true, openWorldHint: studio.model !== undefined },
     },
     async ({ description, scene, model }) => {
       const current = scene ? readScene(scene) : undefined;

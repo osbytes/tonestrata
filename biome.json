@@ -46,6 +46,203 @@
       "linter": {
         "enabled": false
       }
+    },
+    {
+      "includes": ["apps/server/src/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "redis": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "rate-limiter-flexible": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "pino": "Depend on Log in observe/log.ts.",
+                  "@opentelemetry/sdk-node": "Use the meters and observe() in observe/.",
+                  "@resvg/resvg-js": "Use drawCover in cover.ts.",
+                  "node:child_process": "Depend on VideoMaker in video/video-maker.ts.",
+                  "node:worker_threads": "Depend on Renderer in renderer.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/limits/redis-limiters.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "pino": "Depend on Log in observe/log.ts.",
+                  "@opentelemetry/sdk-node": "Use the meters and observe() in observe/.",
+                  "@resvg/resvg-js": "Use drawCover in cover.ts.",
+                  "node:child_process": "Depend on VideoMaker in video/video-maker.ts.",
+                  "node:worker_threads": "Depend on Renderer in renderer.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/observe/log.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "redis": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "rate-limiter-flexible": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "@opentelemetry/sdk-node": "Use the meters and observe() in observe/.",
+                  "@resvg/resvg-js": "Use drawCover in cover.ts.",
+                  "node:child_process": "Depend on VideoMaker in video/video-maker.ts.",
+                  "node:worker_threads": "Depend on Renderer in renderer.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/observe/telemetry.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "redis": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "rate-limiter-flexible": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "pino": "Depend on Log in observe/log.ts.",
+                  "@resvg/resvg-js": "Use drawCover in cover.ts.",
+                  "node:child_process": "Depend on VideoMaker in video/video-maker.ts.",
+                  "node:worker_threads": "Depend on Renderer in renderer.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/cover.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "redis": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "rate-limiter-flexible": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "pino": "Depend on Log in observe/log.ts.",
+                  "@opentelemetry/sdk-node": "Use the meters and observe() in observe/.",
+                  "node:child_process": "Depend on VideoMaker in video/video-maker.ts.",
+                  "node:worker_threads": "Depend on Renderer in renderer.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/video/ffmpeg.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "redis": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "rate-limiter-flexible": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "pino": "Depend on Log in observe/log.ts.",
+                  "@opentelemetry/sdk-node": "Use the meters and observe() in observe/.",
+                  "@resvg/resvg-js": "Use drawCover in cover.ts.",
+                  "node:worker_threads": "Depend on Renderer in renderer.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/limits/memory-limiters.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "redis": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "pino": "Depend on Log in observe/log.ts.",
+                  "@opentelemetry/sdk-node": "Use the meters and observe() in observe/.",
+                  "@resvg/resvg-js": "Use drawCover in cover.ts.",
+                  "node:child_process": "Depend on VideoMaker in video/video-maker.ts.",
+                  "node:worker_threads": "Depend on Renderer in renderer.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/render.worker.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "redis": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "rate-limiter-flexible": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "pino": "Depend on Log in observe/log.ts.",
+                  "@opentelemetry/sdk-node": "Use the meters and observe() in observe/.",
+                  "@resvg/resvg-js": "Use drawCover in cover.ts."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/pool.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "redis": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "rate-limiter-flexible": "Depend on RateLimiters in limits/rate-limiter.ts.",
+                  "pino": "Depend on Log in observe/log.ts.",
+                  "@opentelemetry/sdk-node": "Use the meters and observe() in observe/.",
+                  "@resvg/resvg-js": "Use drawCover in cover.ts.",
+                  "node:child_process": "Depend on VideoMaker in video/video-maker.ts."
+                }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

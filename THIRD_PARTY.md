@@ -13,6 +13,9 @@
 | [Lucide](https://lucide.dev)                                                                               | ISC               | Icons                         |
 | [@tonejs/midi](https://github.com/Tonejs/Midi), acorn, fflate, fastest-levenshtein, zod                    | MIT               | Files, parsing and checks     |
 | [Hono](https://hono.dev), commander, MCP SDK, Discord embedded app SDK                                     | MIT               | Server, bots and command line |
+| [Pino](https://getpino.io), [node-redis](https://github.com/redis/node-redis)                              | MIT               | Log and shared rate limits    |
+| [rate-limiter-flexible](https://github.com/animir/node-rate-limiter-flexible)                              | ISC               | Rate limits                   |
+| [OpenTelemetry](https://opentelemetry.io)                                                                  | Apache-2.0        | Optional traces and metrics   |
 | [Schibsted Grotesk](https://github.com/schibsted/schibsted-grotesk), [Commit Mono](https://commitmono.com) | OFL-1.1           | Type                          |
 | [DAWproject schemas](https://github.com/bitwig/dawproject)                                                 | MIT               | Checking exports in tests     |
 

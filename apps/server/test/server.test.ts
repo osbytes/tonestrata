@@ -1,4 +1,3 @@
-import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,17 +5,15 @@ import { sceneInAudio } from '@tonestrata/core/importers/audio';
 import { findPreset, PRESETS } from '@tonestrata/core/presets';
 import { Scene } from '@tonestrata/core/scene';
 import { encodeScene } from '@tonestrata/core/share';
-import type { Hono } from 'hono';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
-import { ConfigError, readConfig } from '../src/config.ts';
-import { registerDiscordCommands } from '../src/discord.ts';
+import { readConfig } from '../src/config.ts';
+import { createMeters } from '../src/observe/meters.ts';
 import { RenderPool } from '../src/pool.ts';
-import { readScene, Studio } from '../src/studio.ts';
-import { TelegramBot } from '../src/telegram.ts';
+import { createServices } from '../src/services.ts';
+import { readScene } from '../src/studio.ts';
+import { silent } from './support.ts';
 
-const { publicKey, privateKey } = generateKeyPairSync('ed25519');
-const rawKey = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
 const folder = mkdtempSync(join(tmpdir(), 'tonestrata-test-'));
 writeFileSync(join(folder, 'index.html'), '<html><head><!--meta--></head></html>');
 
@@ -24,17 +21,10 @@ const config = readConfig({
   PUBLIC_ORIGIN: 'https://tonestrata.test/',
   CACHE_DIR: join(folder, 'cache'),
   FFMPEG: 'no-such-ffmpeg',
-  DISCORD_APP_ID: '42',
-  DISCORD_PUBLIC_KEY: rawKey,
-  TELEGRAM_BOT_TOKEN: 'token',
-  TELEGRAM_WEBHOOK_SECRET: 'secret',
 });
-let studio: Studio;
-let app: Hono;
-beforeAll(() => {
-  studio = new Studio(config);
-  app = createApp(studio, folder);
-});
+const services = createServices(config, silent, createMeters());
+const { studio } = services;
+const app = createApp(services, folder);
 afterAll(async () => {
   await studio.close();
   rmSync(folder, { recursive: true, force: true });
@@ -42,14 +32,6 @@ afterAll(async () => {
 
 const rain = findPreset('cat-on-the-bed')!.scene;
 const payload = encodeScene(rain);
-const calls: { url: string; init: RequestInit }[] = [];
-function catchCalls() {
-  calls.length = 0;
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-    calls.push({ url: String(url), init });
-    return Response.json({ ok: true, result: {} });
-  });
-}
 
 describe('link previews', () => {
   it('describes the scene in the page itself', async () => {
@@ -88,7 +70,7 @@ describe('link previews', () => {
 
 describe('media', () => {
   it('serves an MP3 that still holds the scene, whole or in parts', async () => {
-    const limited = createApp(studio, folder);
+    const limited = createApp(services, folder);
     const whole = await limited.request(`/audio/${payload}.mp3`);
     expect(whole.status).toBe(200);
     expect(whole.headers.get('content-type')).toBe('audio/mpeg');
@@ -110,14 +92,14 @@ describe('media', () => {
   }, 60_000);
 
   it('draws a cover', async () => {
-    const response = await createApp(studio, folder).request(`/cover/${payload}.png`);
+    const response = await createApp(services, folder).request(`/cover/${payload}.png`);
     const bytes = Buffer.from(await response.arrayBuffer());
     expect(bytes.subarray(1, 4).toString()).toBe('PNG');
     expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([1200, 630]);
   });
 
   it('says what is wrong with a bad link or format', async () => {
-    const fresh = createApp(studio, folder);
+    const fresh = createApp(services, folder);
     expect((await fresh.request('/audio/1broken.mp3')).status).toBe(400);
     expect((await fresh.request(`/export/exe/${payload}`)).status).toBe(400);
     expect((await fresh.request(`/export/wav/${payload}?seconds=99999`)).status).toBe(400);
@@ -129,7 +111,7 @@ describe('media', () => {
   });
 
   it('stops a job that takes too long, then carries on', async () => {
-    const pool = new RenderPool({ size: 1, timeLimit: 1500 });
+    const pool = new RenderPool({ ffmpeg: 'ffmpeg', size: 1, timeLimit: 1500 });
     await expect(
       pool.run('export', { scene: rain, format: 'stems', seconds: 600, sampleRate: 48_000 }),
     ).rejects.toThrow('too long');
@@ -139,7 +121,7 @@ describe('media', () => {
 
 describe('requests', () => {
   it('composes, and limits how often', async () => {
-    const fresh = createApp(studio, folder);
+    const fresh = createApp(services, folder);
     const ask = (text: string) =>
       fresh.request('/api/compose', {
         method: 'POST',
@@ -172,13 +154,9 @@ describe('requests', () => {
   });
 
   it('says that an unknown preset does not exist, and still opens the studio', async () => {
-    const response = await createApp(studio, folder).request('/p/nothing');
+    const response = await createApp(services, folder).request('/p/nothing');
     expect(response.status).toBe(404);
     expect(await response.text()).toContain('og:title');
-  });
-
-  it('refuses a public Telegram bot without a secret', () => {
-    expect(() => readConfig({ TELEGRAM_BOT_TOKEN: 'x', PUBLIC_ORIGIN: 'https://a.b' })).toThrow(ConfigError);
   });
 
   it('reads presets and every kind of link', () => {
@@ -192,135 +170,6 @@ describe('requests', () => {
     ]) {
       expect(encodeScene(readScene(text))).toBe(payload);
     }
-  });
-});
-
-describe('Discord', () => {
-  const send = (interaction: object, key = privateKey) => {
-    const body = JSON.stringify(interaction);
-    const timestamp = '1700000000';
-    const signature = sign(null, Buffer.from(timestamp + body), key).toString('hex');
-    return app.request('/discord/interactions', {
-      method: 'POST',
-      body,
-      headers: { 'x-signature-ed25519': signature, 'x-signature-timestamp': timestamp },
-    });
-  };
-
-  it('answers a signed ping and refuses anything else', async () => {
-    expect(await (await send({ type: 1, token: 't' })).json()).toEqual({ type: 1 });
-    expect((await send({ type: 1, token: 't' }, generateKeyPairSync('ed25519').privateKey)).status).toBe(401);
-    expect((await app.request('/discord/interactions', { method: 'POST', body: '{}' })).status).toBe(401);
-  });
-
-  it('suggests scenes while typing', async () => {
-    const reply = await (
-      await send({
-        type: 4,
-        token: 't',
-        data: {
-          name: 'tonestrata',
-          options: [{ name: 'scene', options: [{ name: 'name', value: 'rain' }] }],
-        },
-      })
-    ).json();
-    expect(reply.type).toBe(8);
-    expect(reply.data.choices.length).toBeGreaterThan(1);
-  });
-
-  it('keeps the launch command when it registers its own', async () => {
-    const sent: { method?: string; body?: unknown }[] = [];
-    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-      sent.push({ method: init.method, body: init.body });
-      return Response.json([
-        { id: '1', type: 4, name: 'launch' },
-        { id: '2', type: 1, name: 'old' },
-      ]);
-    });
-    await registerDiscordCommands('42', 'bot');
-    expect(JSON.parse(sent[1]!.body as string).map(({ name }: { name: string }) => name)).toEqual([
-      'tonestrata',
-      'launch',
-    ]);
-    vi.unstubAllGlobals();
-  });
-
-  it('replies later with an MP3 and a button', async () => {
-    catchCalls();
-    const reply = await (
-      await send({
-        type: 2,
-        token: 'tok',
-        data: {
-          name: 'tonestrata',
-          options: [{ name: 'scene', options: [{ name: 'name', value: 'cat-on-the-bed' }] }],
-        },
-      })
-    ).json();
-    expect(reply).toEqual({ type: 5 });
-    await vi.waitFor(() => expect(calls).toHaveLength(1), 30_000);
-    expect(calls[0]!.url).toBe('https://discord.com/api/v10/webhooks/42/tok/messages/@original');
-    const form = calls[0]!.init.body as FormData;
-    expect((form.get('files[0]') as File).size).toBeGreaterThan(1_000_000);
-    expect(JSON.parse(form.get('payload_json') as string).components[0].components[0].url).toBe(
-      `https://tonestrata.test/s/${payload}`,
-    );
-    vi.unstubAllGlobals();
-  }, 40_000);
-});
-
-describe('Telegram', () => {
-  const send = (update: object, secret = 'secret') =>
-    app.request('/telegram/webhook', {
-      method: 'POST',
-      body: JSON.stringify(update),
-      headers: { 'x-telegram-bot-api-secret-token': secret },
-    });
-
-  it('keeps asking for messages when the network is down at the start', async () => {
-    vi.useFakeTimers();
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    const stopping = new AbortController();
-    const asked: string[] = [];
-    vi.stubGlobal('fetch', async (url: string) => {
-      asked.push(String(url).split('/').at(-1)!);
-      if (asked.length === 1) throw new TypeError('fetch failed');
-      if (asked.length === 3) stopping.abort();
-      return Response.json({ ok: true, result: [] });
-    });
-    const polling = new TelegramBot(studio, '', 'token').poll(stopping.signal);
-    await vi.advanceTimersByTimeAsync(6000);
-    await polling;
-    expect(asked).toEqual(['deleteWebhook', 'deleteWebhook', 'getUpdates']);
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    vi.unstubAllGlobals();
-  });
-
-  it('refuses a wrong secret', async () => {
-    expect((await send({ update_id: 1 }, 'guess!')).status).toBe(401);
-  });
-
-  it('sends the sound for a private message', async () => {
-    catchCalls();
-    await send({
-      update_id: 1,
-      message: { text: '/scene cat on the bed', chat: { id: 5, type: 'private' } },
-    });
-    await vi.waitFor(() => expect(calls).toHaveLength(2), 30_000);
-    expect(calls.map(({ url }) => url.split('/').at(-1))).toEqual(['sendChatAction', 'sendAudio']);
-    expect((calls[1]!.init.body as FormData).get('reply_markup')).toContain('web_app');
-    vi.unstubAllGlobals();
-  }, 40_000);
-
-  it('answers inline searches with playable results', async () => {
-    catchCalls();
-    await send({ update_id: 2, inline_query: { id: 'q', query: 'rain' } });
-    await vi.waitFor(() => expect(calls).toHaveLength(1));
-    const { results } = JSON.parse(calls[0]!.init.body as string);
-    expect(results[0].audio_url).toMatch(/^https:\/\/tonestrata\.test\/audio\/.*\.mp3$/);
-    for (const { id } of results) expect(id.length).toBeLessThanOrEqual(64);
-    vi.unstubAllGlobals();
   });
 });
 

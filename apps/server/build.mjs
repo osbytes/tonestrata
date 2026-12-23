@@ -17,8 +17,8 @@ await build({
   target: 'node22',
   format: 'esm',
   external: ['@resvg/resvg-js'],
-  // Some dependencies are CommonJS and call require.
+  // Some dependencies are CommonJS and call require. The name must be one that no dependency declares.
   banner: {
-    js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);",
+    js: "import { createRequire as createTonestrataRequire } from 'node:module'; const require = createTonestrataRequire(import.meta.url);",
   },
 });
