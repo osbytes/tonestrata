@@ -38,6 +38,8 @@ interface StudioState {
   arrival: number;
   /** Goes up when another sound is opened, but not when the open one moves. */
   opening: number;
+  /** What fills the middle. Not kept in the scene or on disk: a picture on another site loads only when asked for. */
+  view: 'layers' | 'picture';
   /** Whether single letters work as shortcuts. */
   letterKeys: boolean;
 }
@@ -68,6 +70,7 @@ class Studio {
       notice: notice ? { id: 0, text: notice } : undefined,
       arrival: 0,
       opening: 0,
+      view: 'layers',
       letterKeys: load(LETTER_KEYS_KEY, z.boolean(), true),
     };
     this.player = new ScenePlayer(scene);
@@ -110,7 +113,7 @@ class Studio {
   open(scene: Scene, text?: string): void {
     this.lastKey = '';
     this.change(scene);
-    this.set({ selected: undefined, arrival: this.state.arrival + 1 });
+    this.set({ selected: undefined, arrival: this.state.arrival + 1, view: 'layers' });
     this.setSolo([]);
     this.player.restartSession();
     if (text) this.notify(text, true);
@@ -165,6 +168,10 @@ class Studio {
 
   select(selected: number | undefined): void {
     if (selected !== this.state.selected) this.set({ selected, opening: this.state.opening + 1 });
+  }
+
+  setView(view: StudioState['view']): void {
+    this.set({ view });
   }
 
   setLetterKeys(letterKeys: boolean): void {

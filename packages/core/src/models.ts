@@ -136,6 +136,37 @@ export type Credentials = Pick<ModelSettings, 'provider' | 'apiKey' | 'baseUrl'>
 
 export class ModelError extends Error {}
 
+/** What a failed call to a provider carries. The SDK may wrap it in an error about retrying. */
+export function failureOf(error: unknown): { statusCode?: number; responseBody?: string; message: string } {
+  const { lastError } = error as { lastError?: unknown };
+  return (lastError ?? error) as { statusCode?: number; responseBody?: string; message: string };
+}
+
+/** A provider's failure in words that say what to do about it. */
+export function explain(
+  error: unknown,
+  model: string,
+  title: string,
+  local: boolean | undefined,
+): ModelError {
+  const { statusCode, message } = failureOf(error);
+  const options = { cause: error };
+  if (statusCode === 401 || statusCode === 403)
+    return new ModelError(`${title} did not accept this key.`, options);
+  if (statusCode === 402) return new ModelError(`Your ${title} account is out of credit.`, options);
+  if (statusCode === 404) return new ModelError(`${title} has no model called ${model}.`, options);
+  if (statusCode === 429)
+    return new ModelError(`${title} is limiting requests. Wait a moment and try again.`, options);
+  if (statusCode === undefined)
+    return new ModelError(
+      local
+        ? `Could not reach ${title}. Check that it is running and allows requests from this page.`
+        : `Could not reach ${title}. Check your connection.`,
+      options,
+    );
+  return new ModelError(`${title} returned an error: ${String(message).slice(0, 200)}`, options);
+}
+
 export function addressOf({ provider, baseUrl }: Pick<Credentials, 'provider' | 'baseUrl'>): string {
   return (baseUrl || PROVIDERS[provider].baseUrl).replace(/\/+$/, '');
 }
@@ -194,7 +225,7 @@ export async function createModel(settings: ModelSettings): Promise<LanguageMode
   }
 }
 
-export type ModelKind = 'text' | 'voice';
+export type ModelKind = 'text' | 'voice' | 'image' | 'video';
 
 export interface ModelInfo {
   id: string;
@@ -234,6 +265,21 @@ const GoogleListing = z.object({
 const NOT_WRITERS =
   /embed|whisper|tts|speech|audio|realtime|transcri|moderation|image|dall-e|sora|video|veo|imagen|rerank|guard|ocr|davinci|babbage|lyria|voxtral|computer-use|robotics|aqa/i;
 
+/** What picture models are called, where a list does not say what each one makes. */
+const PICTURE_NAMES = {
+  image: /image|dall-e|flux|imagen|banana|stable-diffusion|sdxl/i,
+  video: /video|veo|sora|kling|wan-|ray-/i,
+} as const;
+
+function makesPictures(
+  model: { id: string; type?: string | null; output?: string[] | null },
+  kind: 'image' | 'video',
+): boolean {
+  if (model.type && model.type !== 'model') return model.type === kind;
+  if (model.output) return model.output.includes(kind);
+  return PICTURE_NAMES[kind].test(model.id) && (kind === 'video' || !PICTURE_NAMES.video.test(model.id));
+}
+
 const round = (value: number) => Number(value.toPrecision(3));
 function noteOf(context: number | null | undefined, pricing?: Record<string, unknown> | null): string {
   const perMillion = (...names: string[]) => {
@@ -262,6 +308,7 @@ export async function listModels(
   const { provider, apiKey } = credentials;
   const { title, local } = PROVIDERS[provider];
   const voice = kind === 'voice';
+  const picture = kind === 'image' || kind === 'video' ? kind : undefined;
   const base = addressOf(credentials);
   if (!base) throw new ModelError('Enter the address of the server.');
   const headers: Record<string, string> =
@@ -297,6 +344,10 @@ export async function listModels(
   if (provider === 'google') {
     const found = GoogleListing.safeParse(await read('/models?pageSize=1000'));
     if (!found.success) throw new ModelError(`${title} sent a list that could not be read.`);
+    if (picture)
+      return found.data.models
+        .map((model) => describe(model.name.replace(/^models\//, ''), model.displayName, undefined))
+        .filter(({ id }) => makesPictures({ id }, picture));
     return found.data.models
       .filter((model) =>
         model.supportedGenerationMethods.includes(voice ? 'bidiGenerateContent' : 'generateContent'),
@@ -304,11 +355,27 @@ export async function listModels(
       .map((model) => describe(model.name.replace(/^models\//, ''), model.displayName, model.inputTokenLimit))
       .filter(({ id }) => voice || !NOT_WRITERS.test(id));
   }
-  const reply = await read(provider === 'anthropic' ? '/models?limit=1000' : '/models');
+  const path =
+    provider === 'anthropic'
+      ? '/models?limit=1000'
+      : // OpenRouter leaves out models that write no text unless it is asked for them.
+        provider === 'openrouter' && picture
+        ? `/models?output_modalities=${picture}`
+        : '/models';
+  const reply = await read(path);
   // Together sends a bare list.
   const found = Listing.safeParse(Array.isArray(reply) ? { data: reply } : reply);
   if (!found.success) throw new ModelError(`${title} sent a list that could not be read.`);
   const writers = found.data.data.filter((model) => {
+    if (picture)
+      return (
+        // A server of one's own may call its models anything.
+        provider === 'compatible' ||
+        makesPictures(
+          { id: model.id, type: model.type, output: model.architecture?.output_modalities },
+          picture,
+        )
+      );
     if (voice) return /realtime|voice/i.test(model.id) && !/whisper|transcri|translat|tts/i.test(model.id);
     if (['openai', 'groq', 'mistral', 'xai'].includes(provider)) return !NOT_WRITERS.test(model.id);
     if (provider === 'gateway') return !model.type || model.type === 'language';
@@ -324,7 +391,8 @@ export async function listModels(
         model.id,
         model.display_name ?? model.name,
         model.context_length ?? model.context_window,
-        provider === 'together' ? undefined : model.pricing,
+        // Pictures are not priced by the million.
+        provider === 'together' || picture ? undefined : model.pricing,
       ),
     );
 }

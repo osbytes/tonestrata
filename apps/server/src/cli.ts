@@ -15,6 +15,9 @@ const { EXPORTS, LOCAL_TIME_LIMIT_MS, LONGEST_LOCAL_EXPORT, readScene, requireUn
   './studio.ts'
 );
 const { linksFor, SNIPPETS, snippetFor } = await import('@tonestrata/core/exporters/index');
+const { pictureSearch } = await import('@tonestrata/core/find-pictures');
+const { withoutPicture, withPicture } = await import('@tonestrata/core/picture');
+const { PICTURE_KINDS } = await import('@tonestrata/core/scene');
 const { CATEGORIES, PRESETS, searchPresets } = await import('@tonestrata/core/presets');
 type Scene = import('@tonestrata/core/scene').Scene;
 type Export = import('./studio.ts').Export;
@@ -134,6 +137,43 @@ program
       : await studio.importText(input);
     for (const note of notes) console.error(note);
     console.log(linksFor(scene, origin).studio);
+  });
+
+program
+  .command('picture <scene> [address]')
+  .description(
+    'give a scene an image or video from the web to show instead of its layers, and print its link',
+  )
+  .addOption(
+    new Option('-k, --kind <kind>', 'what it is (default: told from the address)').choices(PICTURE_KINDS),
+  )
+  .option('-d, --description <text>', 'what it shows, for people who cannot see it')
+  .option('--credit <text>', 'who made it and its licence')
+  .option('--page <address>', 'the page it was found on')
+  .option('--remove', 'take the picture out')
+  .action((reference: string, address: string | undefined, options) => {
+    if (Boolean(address) === Boolean(options.remove))
+      throw new Error('Give either the address of a picture or --remove.');
+    const scene = readScene(reference);
+    const changed = address ? withPicture(scene, address, options) : withoutPicture(scene);
+    console.log(linksFor(changed, origin).studio);
+  });
+
+program
+  .command('pictures <scene> [search]')
+  .description('find openly licensed pictures that suit a scene, and print a link to it with each')
+  .addOption(new Option('-k, --kind <kind>', 'what to find').choices(PICTURE_KINDS).default('image'))
+  .action(async (reference: string, search: string | undefined, { kind }) => {
+    const scene = readScene(reference);
+    const wanted = search ?? pictureSearch(scene);
+    // Standard output is only for what was found.
+    console.error(`Searching for: ${wanted}`);
+    const found = (await studio.pictures.find(kind, wanted)).slice(0, 12);
+    if (found.length === 0) throw new Error('Nothing found. Try other words.');
+    for (const picture of found)
+      console.log(
+        `${picture.description} (${picture.credit})\n${linksFor(withPicture(scene, picture.source, picture), origin).studio}\n`,
+      );
   });
 
 program

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PictureError, withPicture } from '@tonestrata/core/picture';
 import { findPreset } from '@tonestrata/core/presets';
 import { Scene } from '@tonestrata/core/scene';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -14,6 +15,9 @@ import { BusyError } from '../src/errors.ts';
 import { MemoryLimiters } from '../src/limits/memory-limiters.ts';
 import type { RateLimiters } from '../src/limits/rate-limiter.ts';
 import { RedisLimiters } from '../src/limits/redis-limiters.ts';
+import { OpenPictures } from '../src/pictures/open-pictures.ts';
+import { FakePictures } from '../src/pictures/picture-finder.fake.ts';
+import type { PictureFinder } from '../src/pictures/picture-finder.ts';
 import { RenderPool } from '../src/pool.ts';
 import { FakeRenderer } from '../src/renderer.fake.ts';
 import type { Renderer } from '../src/renderer.ts';
@@ -122,6 +126,42 @@ describe.each(Object.entries(renderers))('Renderer: %s', (_name, create) => {
     expect(renderer.waiting()).toBe(0);
     await renderer.close();
     await expect(renderer.run('level', { scene: rain })).rejects.toBeInstanceOf(BusyError);
+  });
+});
+
+const COMMONS = {
+  query: {
+    pages: [
+      {
+        title: 'File:Fire.jpg',
+        videoinfo: [
+          {
+            mime: 'image/jpeg',
+            width: 4000,
+            height: 2500,
+            thumburl: 'https://thumb.wikimedia.org/a/1920px-Fire.jpg?utm_source=x',
+            descriptionurl: 'https://commons.wikimedia.org/wiki/File:Fire.jpg',
+            extmetadata: { Artist: { value: 'Ann' }, LicenseShortName: { value: 'CC BY 4.0' } },
+          },
+        ],
+      },
+    ],
+  },
+};
+const finders: Record<string, () => PictureFinder> = {
+  fake: () => new FakePictures(),
+  open: () => new OpenPictures(async () => Response.json(COMMONS)),
+};
+describe.each(Object.entries(finders))('PictureFinder: %s', (_name, create) => {
+  it('finds pictures a scene can show, each with its credit, and refuses an empty search', async () => {
+    const found = await create().find('image', 'campfire');
+    expect(found).not.toHaveLength(0);
+    for (const picture of found) {
+      expect(withPicture(rain, picture.source, picture).picture).toMatchObject({ kind: 'image' });
+      expect(picture.credit).toMatch(/CC|Public domain/);
+      expect(picture.page).toMatch(/^https:/);
+    }
+    await expect(create().find('image', ' , ')).rejects.toBeInstanceOf(PictureError);
   });
 });
 

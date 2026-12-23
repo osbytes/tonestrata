@@ -1,6 +1,6 @@
 import { layerLabel } from '@tonestrata/core/scene';
 import { cn } from 'cn';
-import { LibraryBig, Plus, Redo2, Search, Settings2, Undo2, X } from 'lucide-react';
+import { Image, Layers, LibraryBig, Plus, Redo2, Search, Settings2, Undo2, X } from 'lucide-react';
 import {
   lazy,
   type ReactNode,
@@ -27,6 +27,9 @@ import { LayerInspector, SceneInspector } from './Inspector.tsx';
 import { Library } from './Library.tsx';
 import { LiveView } from './LiveView.tsx';
 import { Mixer } from './Mixer.tsx';
+import { PictureDialog } from './PictureDialog.tsx';
+import { PictureView } from './PictureView.tsx';
+import { addPictureFile, isPictureFile } from './picture.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { ShareDialog } from './ShareDialog.tsx';
 import { ShortcutsDialog } from './Shortcuts.tsx';
@@ -40,7 +43,7 @@ const CommandMenu = lazy(async () => ({ default: (await import('./CommandMenu.ts
 const ExportDialog = lazy(async () => ({ default: (await import('./ExportDialog.tsx')).ExportDialog }));
 
 export type Panel =
-  'share' | 'export' | 'import' | 'settings' | 'shortcuts' | 'library' | 'scene' | 'commands';
+  'share' | 'export' | 'import' | 'picture' | 'settings' | 'shortcuts' | 'library' | 'scene' | 'commands';
 type Open = Panel | undefined;
 
 const wide = matchMedia('(min-width: 1080px)');
@@ -50,7 +53,7 @@ const watchWide = (listener: () => void) => {
 };
 
 export function Studio() {
-  const { scene, selected, notice, past, future } = useStudio();
+  const { scene, selected, notice, past, future, view } = useStudio();
   const isWide = useSyncExternalStore(watchWide, () => wide.matches);
   const [open, show] = useState<Open>();
   const setOpen = useCallback((next: Open) => {
@@ -143,7 +146,11 @@ export function Studio() {
       <main className="flex min-h-0 flex-col">
         <ScrollArea className="flex-1">
           <div className="flex flex-1 flex-col gap-3 px-3 pt-1 pb-3">
-            <Mixer onAdd={showSounds} />
+            {view === 'picture' ? (
+              <PictureView onEdit={() => setOpen('picture')} />
+            ) : (
+              <Mixer onAdd={showSounds} />
+            )}
             <div className="flex gap-2">
               {!isWide && (
                 <Button
@@ -154,7 +161,7 @@ export function Studio() {
                     setOpen('library');
                   }}
                 >
-                  <LibraryBig /> Scenes
+                  <LibraryBig className="hidden sm:block" /> Scenes
                 </Button>
               )}
               <Button
@@ -163,13 +170,23 @@ export function Studio() {
                 className="flex-1 min-[1080px]:flex-none md:flex-none"
                 onClick={showSounds}
               >
-                <Plus /> Add sound
+                <Plus className="hidden sm:block" /> Add sound
               </Button>
               {!isWide && (
                 <Button variant="outline" className="flex-1 md:flex-none" onClick={() => setOpen('scene')}>
                   Details
                 </Button>
               )}
+              <Button
+                variant="outline"
+                className="flex-none md:ml-auto"
+                aria-label={view === 'picture' ? 'Show layers' : 'Show picture'}
+                title={view === 'picture' ? 'Show layers' : 'Show picture'}
+                onClick={() => studio.setView(view === 'picture' ? 'layers' : 'picture')}
+              >
+                {view === 'picture' ? <Layers /> : <Image />}
+                <span className="hidden md:inline">{view === 'picture' ? 'Layers' : 'Picture'}</span>
+              </Button>
             </div>
           </div>
         </ScrollArea>
@@ -217,6 +234,9 @@ export function Studio() {
       </Dialog>
       <Dialog open={open === 'import'} onOpenChange={(next) => !next && close()}>
         {open === 'import' && <ImportDialog onDone={close} />}
+      </Dialog>
+      <Dialog open={open === 'picture'} onOpenChange={(next) => !next && close()}>
+        {open === 'picture' && <PictureDialog onDone={close} />}
       </Dialog>
       <Dialog open={open === 'settings'} onOpenChange={(next) => !next && close()}>
         {open === 'settings' && <SettingsDialog server={server} />}
@@ -284,14 +304,16 @@ function BottomSheet({
   );
 }
 
-/** A file dropped anywhere on the page is imported. */
+/** A file dropped anywhere on the page is imported, or shown when it is a picture. */
 function useFileDrop() {
   useEffect(() => {
     const allow = (event: DragEvent) => event.preventDefault();
     const drop = (event: DragEvent) => {
       event.preventDefault();
       const file = event.dataTransfer?.files[0];
-      if (file) importInWorker(file).then(openImported, (error: Error) => studio.notify(error.message));
+      if (!file) return;
+      const done = isPictureFile(file) ? addPictureFile(file) : importInWorker(file).then(openImported);
+      done.catch((error: Error) => studio.notify(error.message));
     };
     addEventListener('dragover', allow);
     addEventListener('drop', drop);

@@ -3,8 +3,10 @@ import { basename, resolve } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { changeInWords, changesBetween } from '@tonestrata/core/compose/changes';
 import { linksFor, SNIPPETS, snippetFor } from '@tonestrata/core/exporters/index';
+import { pictureSearch } from '@tonestrata/core/find-pictures';
+import { withoutPicture, withPicture } from '@tonestrata/core/picture';
 import { CATEGORIES, PRESETS, searchPresets } from '@tonestrata/core/presets';
-import { layerLabel, Scene } from '@tonestrata/core/scene';
+import { layerLabel, PICTURE_KINDS, Scene } from '@tonestrata/core/scene';
 import { compactScene, encodeScene, MAX_PAYLOAD_CHARS } from '@tonestrata/core/share';
 import * as z from 'zod';
 import about from '../package.json' with { type: 'json' };
@@ -43,6 +45,7 @@ export function createMcpServer(studio: Studio, origin: string, options: { local
       links.chatTooLong
         ? 'Too big for a Discord or Telegram link: send the MP3 there instead'
         : `For Discord and Telegram: ${links.chat}`,
+      ...(scene.picture.source ? [`Picture: ${scene.picture.source}`] : []),
       ...(options.local ? [] : [`MP3: ${links.mp3}`]),
       ...notes,
     ];
@@ -132,6 +135,65 @@ export function createMcpServer(studio: Studio, origin: string, options: { local
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async ({ scene }) => show(readScene(encodeScene(scene))),
+  );
+
+  server.registerTool(
+    'set_picture',
+    {
+      title: 'Set the picture',
+      description:
+        'Gives a scene an image or video from the web, which people can show instead of its layers. The sound stays as it is.',
+      inputSchema: {
+        scene: SceneReference,
+        address: z
+          .string()
+          .max(2000)
+          .describe('The https address of the image or video file. Empty takes the picture out'),
+        kind: z.enum(PICTURE_KINDS).optional().describe('Left out: told from the address'),
+        description: z.string().max(300).optional().describe('What it shows, for people who cannot see it'),
+        credit: z
+          .string()
+          .max(300)
+          .optional()
+          .describe('Who made it and its licence, as find_pictures gives it'),
+        page: z.string().max(2000).optional().describe('The page it was found on, as find_pictures gives it'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async ({ scene, address, ...about }) => {
+      const current = readScene(scene);
+      return show(address ? withPicture(current, address, about) : withoutPicture(current));
+    },
+  );
+
+  server.registerTool(
+    'find_pictures',
+    {
+      title: 'Find pictures',
+      description:
+        'Finds openly licensed images or videos that suit a scene, on Wikimedia Commons and Openverse. Give one to set_picture together with its credit and page.',
+      inputSchema: {
+        scene: SceneReference,
+        kind: z.enum(PICTURE_KINDS).default('image'),
+        search: z
+          .string()
+          .max(200)
+          .optional()
+          .describe('Subjects with commas between, such as "fireplace, snow". Left out: told from the scene'),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    async ({ scene, kind, search }) => {
+      const wanted = search?.trim() || pictureSearch(readScene(scene));
+      const found = (await studio.pictures.find(kind, wanted)).slice(0, 12);
+      const lines = found.map(({ source, description, credit, page }) =>
+        [description, `address: ${source}`, `credit: ${credit}`, `page: ${page}`].join('\n'),
+      );
+      const text = [`Searched for: ${wanted}`, ...(lines.length > 0 ? lines : ['Nothing found.'])].join(
+        '\n\n',
+      );
+      return { content: [{ type: 'text', text }] };
+    },
   );
 
   server.registerTool(

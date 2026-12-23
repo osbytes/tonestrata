@@ -9,6 +9,7 @@ import { prefersLessMotion, StrataPainter } from '../strata.ts';
 import { useConversation } from './conversation.ts';
 import { useDrawing } from './fields.tsx';
 import { endLive, microphoneLevel, setLiveMuted, useLive } from './live.ts';
+import { Credit, PictureStage } from './PictureView.tsx';
 import { studio, useStudio } from './store.ts';
 
 /** Fills the screen with the scene while someone talks to it. */
@@ -30,7 +31,8 @@ export function LiveView() {
 
 function Talk() {
   const { status, muted, heard, said } = useLive();
-  const { scene, past } = useStudio();
+  const { scene, past, view } = useStudio();
+  const pictured = view === 'picture' && scene.picture.source !== '';
   const latest = useConversation().findLast((turn) => turn.live);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -69,8 +71,15 @@ function Talk() {
   return (
     <>
       <div ref={stage} className="relative min-h-0 flex-1">
-        {/* biome-ignore lint/a11y/noAriaHiddenOnFocusable: a canvas cannot be focused */}
-        <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
+        {pictured ? (
+          <>
+            <PictureStage picture={scene.picture} className="absolute inset-0 size-full" />
+            <Credit picture={scene.picture} />
+          </>
+        ) : (
+          // biome-ignore lint/a11y/noAriaHiddenOnFocusable: a canvas cannot be focused
+          <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 size-full" />
+        )}
         <ul className="sr-only" aria-label="Sounds in this scene">
           {scene.layers.map((layer, index) => (
             <li key={index}>{layerLabel(layer)}</li>

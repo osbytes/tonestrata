@@ -7,6 +7,7 @@ import { readConfig } from '../src/config.ts';
 import { MemoryLimiters } from '../src/limits/memory-limiters.ts';
 import type { Log } from '../src/observe/log.ts';
 import { createMeters } from '../src/observe/meters.ts';
+import { FakePictures } from '../src/pictures/picture-finder.fake.ts';
 import { FakeRenderer } from '../src/renderer.fake.ts';
 import type { Services } from '../src/services.ts';
 import { Studio } from '../src/studio.ts';
@@ -25,7 +26,9 @@ export function fakeServices({
   const meters = createMeters();
   const renderer = new FakeRenderer();
   const videoMaker = new FakeVideoMaker();
+  const pictures = new FakePictures();
   const studio = new Studio({
+    pictures,
     renderer,
     videoMaker,
     cache: new RenderCache(new MemoryStore(1_000_000), log, meters),

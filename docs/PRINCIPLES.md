@@ -16,7 +16,8 @@
 These follow the [osbytes playbook](https://github.com/osbytes/playbook).
 
 1. **Interfaces first.** What the server needs from outside is a small interface in this project's own words: `Bot`,
-   `DiscordClient`, `TelegramClient`, `FileStore`, `RateLimiters`, `Renderer`, `VideoMaker`, `SceneModel`. Only its adapter
+   `DiscordClient`, `TelegramClient`, `FileStore`, `RateLimiters`, `Renderer`, `VideoMaker`, `SceneModel`,
+   `PictureFinder`. Only its adapter
    imports the library behind it, and lint checks that. `services.ts` picks the adapters.
 2. **A fake beside each, one contract for both.** `test/contracts.test.ts` runs the same promises against the fake and the
    real one. Tests use the fakes and never patch modules or globals.

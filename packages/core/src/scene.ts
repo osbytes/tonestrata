@@ -188,6 +188,25 @@ export const Session = z.object({
   bell: z.union([z.literal(''), z.string().regex(BELL_PATTERN)]).default(''),
 });
 
+export const PICTURE_KINDS = ['image', 'video'] as const;
+/** What a picture kept in one browser is called, where its address would be. */
+export const KEPT_PICTURE = /^file:[0-9a-f]{32}$/;
+
+/** Something to look at instead of the strata. It never changes the sound. */
+export const Picture = z.object({
+  kind: z.enum(PICTURE_KINDS).default('image'),
+  /** An https address, or `file:` and an id for one kept in a single browser. Empty means there is none. */
+  source: z
+    .union([z.literal(''), z.string().regex(KEPT_PICTURE), z.url({ protocol: /^https$/ }).max(2000)])
+    .default(''),
+  /** What it shows, for people who cannot see it. */
+  description: z.string().max(300).default(''),
+  /** Who made it and under what licence, which open licences ask to be shown. */
+  credit: z.string().max(300).default(''),
+  /** Where it was found, for the credit to lead to. */
+  page: z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(2000)]).default(''),
+});
+
 export const Scene = z.object({
   v: z.literal(1).default(1),
   title: z.string().max(80).default('Untitled'),
@@ -206,6 +225,7 @@ export const Scene = z.object({
   take: z.number().int().min(0).max(9999).default(0),
   /** Played in order, then from the top. Empty plays everything throughout. */
   sections: z.array(Section).max(16).default([]),
+  picture: Picture.default(Picture.parse({})),
 });
 
 export type Scene = z.infer<typeof Scene>;
@@ -216,6 +236,8 @@ export type LayerKind = Layer['kind'];
 export type Drift = z.infer<typeof Drift>;
 export type Section = z.infer<typeof Section>;
 export type Session = z.infer<typeof Session>;
+export type Picture = z.infer<typeof Picture>;
+export type PictureKind = Picture['kind'];
 export type NoiseLayer = z.infer<typeof NoiseLayer>;
 export type TextureLayer = z.infer<typeof TextureLayer>;
 export type DroneLayer = z.infer<typeof DroneLayer>;

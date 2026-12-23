@@ -28,7 +28,7 @@ export function useShortcuts(onHelp: () => void, onCommands: () => void): void {
         document.querySelector('[role=dialog], [role=listbox], [role=menu]')
       )
         return;
-      const { scene, selected, volume, letterKeys } = studio.getState();
+      const { scene, selected, volume, letterKeys, view } = studio.getState();
       const key = event.key.toLowerCase();
       if (event.ctrlKey || event.metaKey) {
         if (key === 'z') event.shiftKey ? studio.redo() : studio.undo();
@@ -48,6 +48,7 @@ export function useShortcuts(onHelp: () => void, onCommands: () => void): void {
       else if (key === 'r') shuffleScene();
       else if (key === 'j') studio.setVolume(volume - 0.05);
       else if (key === 'k') studio.setVolume(volume + 0.05);
+      else if (key === 'v') studio.setView(view === 'picture' ? 'layers' : 'picture');
       else if (key === 'd') {
         const { mode } = scene.drift;
         studio.editScene({ drift: { ...scene.drift, mode: mode === 'off' ? driftMode : 'off' } });
