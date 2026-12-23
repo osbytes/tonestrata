@@ -11,7 +11,7 @@ import {
 } from '@tonestrata/core/scene';
 import { decodeScene } from '@tonestrata/core/share';
 import { cn } from 'cn';
-import { Plus, Trash2 } from 'lucide-react';
+import { CodeXml, Plus, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -273,6 +273,9 @@ export const SOUND_GROUPS = SOUND_INPUTS.map(({ title, items }) => ({
   items: items.map(([name, input]) => ({ name, layer: Layer.parse(input) })),
 }));
 
+/** Adds a short pattern to start from, and opens it in the editor. */
+export const writePattern = () => studio.addLayers([Layer.parse({ kind: 'pattern' })]);
+
 const SOUND_OPTIONS = SOUND_GROUPS.flatMap(({ title, items }) =>
   items.map(({ name }) => ({ value: `${title}/${name}`, label: name, group: title })),
 );
@@ -289,6 +292,16 @@ function Sounds({ onPick, canDrag }: { onPick: () => void; canDrag: boolean }) {
   return (
     <>
       <SearchBox label="Search sounds" value={query} onChange={setQuery} />
+      <Button
+        variant="outline"
+        className="mr-4"
+        onClick={() => {
+          writePattern();
+          onPick();
+        }}
+      >
+        <CodeXml /> Write a Strudel pattern
+      </Button>
       <List>
         {groups.length === 0 && (
           <p className="mt-3 text-sm text-muted-foreground">No sound matches “{query}”.</p>

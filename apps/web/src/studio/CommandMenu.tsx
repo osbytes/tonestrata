@@ -6,6 +6,7 @@ import { decodeScene } from '@tonestrata/core/share';
 import {
   AudioLines,
   Bookmark,
+  CodeXml,
   Cog,
   Dices,
   Download,
@@ -47,7 +48,7 @@ import { DialogTitle } from '@/components/ui/dialog';
 import { type ServerInfo, useAi, voiceSettings } from './ai.ts';
 import { say } from './conversation.ts';
 import { fuzzySearch } from './fuzzy.ts';
-import { SOUND_GROUPS } from './Library.tsx';
+import { SOUND_GROUPS, writePattern } from './Library.tsx';
 import { startLive } from './live.ts';
 import { removeSound } from './removeSound.ts';
 import type { Panel } from './Studio.tsx';
@@ -168,6 +169,7 @@ export function CommandMenu({
         page: 'scenes',
       },
       { value: 'sounds', label: 'Add a sound…', group: 'Create', icon: icon(Plus), page: 'sounds' },
+      WRITE_PATTERN,
       {
         value: 'random',
         label: 'Open a random scene',
@@ -335,7 +337,7 @@ export function CommandMenu({
   const actions = useMemo((): Action[] => {
     if (page === undefined) return main;
     if (page === 'scenes') return scenes;
-    if (page === 'sounds') return SOUNDS;
+    if (page === 'sounds') return [WRITE_PATTERN, ...SOUNDS];
     if (page === 'timer')
       return TIMERS.map((minutes) => ({
         value: `timer-${minutes}`,
@@ -458,6 +460,15 @@ export function CommandMenu({
     </DialogPrimitive.Portal>
   );
 }
+
+const WRITE_PATTERN: Action = {
+  value: 'write-pattern',
+  label: 'Write a Strudel pattern',
+  hint: 'Your own code',
+  group: 'Create',
+  icon: icon(CodeXml),
+  run: writePattern,
+};
 
 const SOUNDS: Action[] = SOUND_GROUPS.flatMap(({ title, items }) =>
   items.map(({ name, layer }) => ({
