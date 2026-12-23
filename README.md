@@ -31,8 +31,8 @@ ffmpeg is optional: with it, chat apps can play a scene right in the link previe
 - **Let it evolve**: one slider adds fills, ghost notes, new voicings and parts sitting out, and slowly turns the controls
   of rain and noise. Sections give it an intro, a breakdown and a return. "Lo-fi beats that evolve, with a breakdown"
   sets up both.
-- **Write patterns** in [Strudel](https://strudel.cc) code, with highlighting, suggestions, help on hover, and
-  mistakes underlined as you type.
+- **Write patterns** in [Strudel](https://strudel.cc) code (Add sound, then Write a Strudel pattern), with
+  highlighting, suggestions, help on hover, and mistakes underlined as you type.
 - **Install it**: the studio can be added to a phone or desktop, and opens and plays without a connection.
 - **Use the keyboard**: Ctrl K (⌘K) finds every command, scene and sound, and `?` lists the shortcuts.
 - **Share**: the whole scene is in the link. Nothing is uploaded.
