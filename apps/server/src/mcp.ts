@@ -5,8 +5,9 @@ import { changeInWords, changesBetween } from '@tonestrata/core/compose/changes'
 import { linksFor, SNIPPETS, snippetFor } from '@tonestrata/core/exporters/index';
 import { pictureSearch } from '@tonestrata/core/find-pictures';
 import { withoutPicture, withPicture } from '@tonestrata/core/picture';
-import { CATEGORIES, PRESETS, searchPresets } from '@tonestrata/core/presets';
+import { CATEGORIES, PRESETS } from '@tonestrata/core/presets';
 import { layerLabel, PICTURE_KINDS, Scene } from '@tonestrata/core/scene';
+import { searchPresets } from '@tonestrata/core/search';
 import { compactScene, encodeScene, MAX_PAYLOAD_CHARS } from '@tonestrata/core/share';
 import * as z from 'zod';
 import about from '../package.json' with { type: 'json' };
@@ -96,7 +97,8 @@ export function createMcpServer(studio: Studio, origin: string, options: { local
     'list_presets',
     {
       title: 'List presets',
-      description: 'Lists ready-made scenes with their ids.',
+      description:
+        'Lists ready-made scenes with their ids. A search goes by meaning, forgives typos and puts the best first.',
       inputSchema: { search: z.string().max(100).optional(), category: z.enum(CATEGORIES).optional() },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

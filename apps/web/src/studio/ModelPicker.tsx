@@ -1,6 +1,7 @@
 import type { ModelInfo, ModelKind, ProviderId } from '@tonestrata/core/models';
 import { PROVIDER_IDS, PROVIDERS } from '@tonestrata/core/models';
 import { PICTURE_PROVIDERS, usualPictureModel } from '@tonestrata/core/picture-models';
+import { search } from '@tonestrata/core/search';
 import { VOICE_MODELS, VOICE_PROVIDERS, type VoiceProvider } from '@tonestrata/core/voice-models';
 import { cn } from 'cn';
 import {
@@ -36,7 +37,6 @@ import {
   voiceSettings,
 } from './ai.ts';
 import { IconButton, SwitchField, TextField } from './fields.tsx';
-import { fuzzySearch } from './fuzzy.ts';
 
 /** Rows shown at first: routers list hundreds. */
 const PAGE = 60;
@@ -161,10 +161,7 @@ export function ModelPicker({ kind = 'text' }: { kind?: ModelKind }) {
     [listings, providers],
   );
   const found = useMemo(
-    () =>
-      typed
-        ? (fuzzySearch(everything, typed) as typeof everything)
-        : everything.filter((option) => option.provider === provider),
+    () => (typed ? search(everything, typed) : everything.filter((option) => option.provider === provider)),
     [everything, typed, provider],
   );
   const choose = (from: ProviderId, model: string) => {

@@ -135,9 +135,6 @@ importers:
       codemirror:
         specifier: ^6.0.2
         version: 6.0.2
-      fuse.js:
-        specifier: 7.5.0
-        version: 7.5.0
       lucide-react:
         specifier: ^1.94.0
         version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
@@ -229,6 +226,9 @@ importers:
       fflate:
         specifier: 0.8.4
         version: 0.8.4
+      fuse.js:
+        specifier: 7.5.0
+        version: 7.5.0
       zod:
         specifier: 4.6.7
         version: 4.6.7

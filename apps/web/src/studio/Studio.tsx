@@ -33,6 +33,7 @@ import { addPictureFile, isPictureFile } from './picture.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { ShareDialog } from './ShareDialog.tsx';
 import { ShortcutsDialog } from './Shortcuts.tsx';
+import { carriesSounds } from './soundDrag.ts';
 import { type Notice, studio, usePlayer, useStudio } from './store.ts';
 import { escapeInsideFirst } from './suggestions.ts';
 import { Transport } from './Transport.tsx';
@@ -100,7 +101,7 @@ export function Studio() {
     if (!isWide) setOpen('library');
   };
   const layer = selected === undefined ? undefined : scene.layers[selected];
-  const library = <Library tab={tab} onTab={setTab} onPick={close} />;
+  const library = <Library tab={tab} onTab={setTab} onPick={close} canDrag={isWide} />;
   const inspector =
     layer && selected !== undefined ? <LayerInspector index={selected} /> : <SceneInspector />;
 
@@ -307,7 +308,10 @@ function BottomSheet({
 /** A file dropped anywhere on the page is imported, or shown when it is a picture. */
 function useFileDrop() {
   useEffect(() => {
-    const allow = (event: DragEvent) => event.preventDefault();
+    const allow = (event: DragEvent) => {
+      // Sounds from the library go on the board only, which allows them itself.
+      if (!carriesSounds()) event.preventDefault();
+    };
     const drop = (event: DragEvent) => {
       event.preventDefault();
       const file = event.dataTransfer?.files[0];
