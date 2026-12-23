@@ -1,3 +1,4 @@
+import Fuse from 'fuse.js';
 import { conceptsOf, FILLER, type Meaning, NOT_TYPOS, PHRASES } from './compose/lexicon.ts';
 import { type Category, PRESETS, type Preset } from './presets.ts';
 import { type Layer, layerLabel, type Scene } from './scene.ts';
@@ -127,9 +128,20 @@ export function searchableScene(
 }
 
 /** In a name, then in what is shown beside it. */
-const SCORES = { exact: [10, 5], start: [8, 4], inside: [5, 2.5], typo: [4, 2] } as const;
+const SCORES = { exact: [10, 5], start: [8, 4], fuzzy: [4, 2] } as const;
 const MEANT = 6;
 type How = keyof typeof SCORES;
+
+/** Finds words that hold another, or are a typo away from it. */
+const fuzzyWords = (words: Iterable<string>) =>
+  new Fuse([...new Set(words)], {
+    threshold: 0.35,
+    // A match later in a word counts for less, or a short typo would be found inside a great many.
+    distance: 20,
+    ignoreFieldNorm: true,
+    includeScore: true,
+  });
+const FUZZY_TERMS = fuzzyWords([...TERMS.keys()].filter((term) => term.length >= 4 && !term.includes(' ')));
 
 const splitOptions = new WeakMap<Searchable, readonly [string[], string[]]>();
 function splitOption(option: Searchable): readonly [string[], string[]] {
@@ -142,37 +154,6 @@ function splitOption(option: Searchable): readonly [string[], string[]] {
     splitOptions.set(option, fields);
   }
   return fields;
-}
-
-/** The fewest slips that turn `word` into `target`, where two swapped letters are one. */
-function slips(word: string, target: string, unfinished: boolean): number {
-  let before: number[] = [];
-  let last = Array.from({ length: target.length + 1 }, (_, index) => index);
-  for (let row = 1; row <= word.length; row++) {
-    const next = [row];
-    for (let column = 1; column <= target.length; column++) {
-      const same = word[row - 1] === target[column - 1];
-      let best = Math.min(last[column]! + 1, next[column - 1]! + 1, last[column - 1]! + (same ? 0 : 1));
-      if (word[row - 1] === target[column - 2] && word[row - 2] === target[column - 1])
-        best = Math.min(best, before[column - 2]! + 1);
-      next.push(best);
-    }
-    before = last;
-    last = next;
-  }
-  return unfinished ? Math.min(...last) : last.at(-1)!;
-}
-
-const slipsAllowed = (word: string) => (word.length < 4 || /\d/.test(word) ? 0 : word.length < 7 ? 1 : 2);
-
-/** Infinity when they are too far apart to be a typo. */
-function typo(word: string, target: string, unfinished: boolean): number {
-  const allowed = slipsAllowed(word);
-  if (!allowed || target.length < word.length - allowed || !target.slice(0, 2).includes(word[0]!))
-    return Infinity;
-  if (!unfinished && target.length > word.length + allowed) return Infinity;
-  const apart = slips(word, target.slice(0, word.length + allowed), unfinished);
-  return apart <= allowed ? apart : Infinity;
 }
 
 /** "gpt4" and "lofi" are written as several words elsewhere. */
@@ -198,8 +179,13 @@ interface Read {
   meanings: Meaning[];
 }
 
-/** Looser ways of matching a word are tried only when stricter ones find nothing, so "rain" does not find "Train". */
-function readWord(options: readonly Searchable[], word: string, kind: 'known' | 'filler' | 'other'): Read {
+/** Fuzzy matching is tried only for a word that is nowhere as it stands, so "rain" does not find "Train". */
+function readWord(
+  options: readonly Searchable[],
+  fuzzy: () => Fuse<string>,
+  word: string,
+  kind: 'known' | 'filler' | 'other',
+): Read {
   const score = (test: (words: readonly string[]) => How | undefined) =>
     options.map((option) => {
       const [label, rest] = splitOption(option);
@@ -208,40 +194,20 @@ function readWord(options: readonly Searchable[], word: string, kind: 'known' | 
       const inRest = test(rest);
       return inRest && SCORES[inRest][1];
     });
-  const found = (written: Read['written']) => written.some((value) => value !== undefined);
 
   const strict = score((words) => matches(words, word));
-  if (found(strict) || kind === 'filler') return { written: strict, meanings: [] };
+  if (kind !== 'other' || word.length < 3 || strict.some((value) => value !== undefined))
+    return { written: strict, meanings: [] };
 
-  const holds = (words: readonly string[]) => words.some((item) => item.includes(word));
-  const inside = word.length < 3 ? [] : score((words) => (holds(words) ? 'inside' : undefined));
-  // Its meaning is known, so only a name may have it inside: "rave" is not "travel".
-  if (kind === 'known')
-    return { written: inside.map((value) => (value === SCORES.inside[0] ? value : undefined)), meanings: [] };
-  const begun =
-    word.length < 4 ? [] : [...TERMS].filter(([term]) => term.startsWith(word)).map(([, meaning]) => meaning);
-  if (begun.length > 0 || found(inside)) return { written: inside, meanings: begun };
-
-  const terms = NOT_TYPOS.has(word)
-    ? []
-    : [...TERMS].flatMap(([term, meaning]) => {
-        const apart = term.length < 4 || term.includes(' ') ? Infinity : typo(word, term, false);
-        return apart < Infinity ? [{ apart, meaning }] : [];
-      });
-  const closest = Math.min(
-    ...terms.map(({ apart }) => apart),
-    ...options.flatMap((option) =>
-      splitOption(option)
-        .flat()
-        .map((item) => typo(word, item, true)),
-    ),
-  );
-  if (closest === Infinity) return { written: [], meanings: [] };
+  const written = fuzzy().search(word);
+  const meant = NOT_TYPOS.has(word) ? [] : FUZZY_TERMS.search(word);
+  const closest = Math.min(...[...written, ...meant].map((result) => result.score ?? 0)) + 0.001;
+  const near = (results: typeof written) =>
+    new Set(results.filter((result) => (result.score ?? 0) <= closest).map(({ item }) => item));
+  const nearWords = near(written);
   return {
-    written: score((words) =>
-      words.some((item) => typo(word, item, true) === closest) ? 'typo' : undefined,
-    ),
-    meanings: terms.filter(({ apart }) => apart === closest).map(({ meaning }) => meaning),
+    written: score((words) => (words.some((item) => nearWords.has(item)) ? 'fuzzy' : undefined)),
+    meanings: [...near(meant)].map((term) => TERMS.get(term)!),
   };
 }
 
@@ -274,10 +240,16 @@ export function search<T extends Searchable>(options: readonly T[], query: strin
   if (!query.trim()) return [...options];
   const words = wordsOf(query);
   if (words.length === 0) return [];
+  let made: Fuse<string> | undefined;
+  const fuzzy = () => {
+    made ??= fuzzyWords(options.flatMap((option) => splitOption(option).flat()));
+    return made;
+  };
+  const hasMeanings = options.some(({ about }) => about);
   const phrases = phrasesIn(words).map(({ words, meaning }) => {
     const optional = !meaning && FILLER.has(words[0]!);
-    const kind = meaning ? 'known' : optional ? 'filler' : 'other';
-    const reads = words.map((word) => readWord(options, word, kind));
+    const kind = !hasMeanings ? 'other' : meaning ? 'known' : optional ? 'filler' : 'other';
+    const reads = words.map((word) => readWord(options, fuzzy, word, kind));
     return {
       reads,
       meanings: [...(meaning ? [meaning] : []), ...reads.flatMap(({ meanings }) => meanings)],

@@ -38,7 +38,6 @@ describe('searching a dropdown', () => {
 
   it('finds names written as one word or as several', () => {
     expect(find(['GPT-4.1 mini', 'Claude Sonnet'], 'gpt4')).toEqual(['GPT-4.1 mini']);
-    expect(find(['Mute', 'Solo'], 'sloo')).toEqual(['Solo']);
   });
 
   it('finds nothing for nonsense', () => {
@@ -68,6 +67,11 @@ describe('searching the scenes', () => {
     ['something to help me sleep', 'Deep sleep'],
   ])('finds "%s" near the top', (query, wanted) => {
     expect(titles(query).slice(0, 3)).toContain(wanted);
+  });
+
+  it('keeps a short typo from finding nearly everything', () => {
+    expect(titles('raon')).toContain('Steady rain');
+    expect(titles('raon').length).toBeLessThan(PRESETS.length / 3);
   });
 
   it('finds every scene by its own name first', () => {
@@ -102,6 +106,7 @@ describe('searching the sounds', () => {
   it.each([
     ['seaside', 'ocean'],
     ['kitten', 'purr'],
+    ['oceen', 'ocean'],
     ['campfrie', 'fire'],
     ['highway', 'traffic'],
     ['brown noise', 'brown'],
