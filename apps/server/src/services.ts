@@ -13,7 +13,8 @@ import { RedisLimiters } from './limits/redis-limiters.ts';
 import { sceneModelFrom } from './model.ts';
 import type { Log } from './observe/log.ts';
 import type { Meters } from './observe/meters.ts';
-import { observedModel, observedRenderer, observedVideoMaker } from './observe/observed.ts';
+import { observedModel, observedPictures, observedRenderer, observedVideoMaker } from './observe/observed.ts';
+import { OpenPictures } from './pictures/open-pictures.ts';
 import { RenderPool } from './pool.ts';
 import { Studio } from './studio.ts';
 import { Ffmpeg } from './video/ffmpeg.ts';
@@ -39,6 +40,7 @@ export function createStudio(
     renderer: observedRenderer(new RenderPool({ ffmpeg: config.ffmpeg, ...options }), meters),
     cache: new RenderCache(new DiskStore(config.cacheDir, config.cacheBytes), log, meters),
     videoMaker: observedVideoMaker(new Ffmpeg(config.ffmpeg), meters),
+    pictures: observedPictures(new OpenPictures(), meters),
     model: config.model && observedModel(sceneModelFrom(config.model), meters),
   });
 }

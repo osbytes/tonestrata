@@ -5,6 +5,7 @@ import {
   type SnippetName,
   snippetFor,
 } from '@tonestrata/core/exporters/embeds';
+import { isKept } from '@tonestrata/core/picture';
 import { encodeScene, MAX_PAYLOAD_CHARS } from '@tonestrata/core/share';
 import { type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -43,6 +44,12 @@ export function ShareDialog({ server }: { server: ServerInfo }) {
         value={links.studio}
         hint={`Holds the whole scene. Nothing is uploaded.${isLocal(server.origin) ? ' This address only opens on this computer.' : ''}`}
       />
+      {isKept(scene.picture) && (
+        <p className="text-sm text-muted-foreground">
+          The picture stays in this browser, so others see the layers. To share one, give its address on the
+          web instead.
+        </p>
+      )}
       {server.online ? (
         <>
           <CopyField

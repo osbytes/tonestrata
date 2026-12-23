@@ -18,6 +18,7 @@ const LETTERS = [
   ['M, S', 'Mute or solo the selected sound'],
   ['J, K', 'Volume down or up'],
   ['D', 'Drift on or off'],
+  ['V', 'Show the picture or the layers'],
   ['R', 'Open a random scene'],
   ['?', 'Show this list'],
 ] as const;

@@ -64,6 +64,10 @@ export function changesBetween(before: Scene, after: Scene): Change[] {
   const form = (scene: Scene) =>
     scene.sections.map(({ name, bars }) => `${name} ${bars}`).join(', ') || 'none';
   setting('Sections', form(before), form(after));
+  if (before.picture.source !== after.picture.source) {
+    const kind = !before.picture.source ? 'added' : after.picture.source ? 'changed' : 'removed';
+    changes.push({ kind, what: 'Picture', how: kind === 'changed' ? 'replaced' : '' });
+  }
   return changes;
 }
 

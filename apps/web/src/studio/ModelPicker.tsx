@@ -1,5 +1,6 @@
 import type { ModelInfo, ModelKind, ProviderId } from '@tonestrata/core/models';
 import { PROVIDER_IDS, PROVIDERS } from '@tonestrata/core/models';
+import { PICTURE_PROVIDERS, usualPictureModel } from '@tonestrata/core/picture-models';
 import { search } from '@tonestrata/core/search';
 import { VOICE_MODELS, VOICE_PROVIDERS, type VoiceProvider } from '@tonestrata/core/voice-models';
 import { cn } from 'cn';
@@ -24,7 +25,17 @@ import {
 } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { credentialsOf, editAi, forgetModels, isConnected, modelsOf, useAi, voiceSettings } from './ai.ts';
+import {
+  type AiSettings,
+  credentialsOf,
+  editAi,
+  forgetModels,
+  isConnected,
+  modelsOf,
+  pictureSettings,
+  useAi,
+  voiceSettings,
+} from './ai.ts';
 import { IconButton, SwitchField, TextField } from './fields.tsx';
 
 /** Rows shown at first: routers list hundreds. */
@@ -34,10 +45,51 @@ type Listing =
   { state: 'asking' } | { state: 'ready'; models: ModelInfo[] } | { state: 'failed'; reason: string };
 type Listings = Partial<Record<ProviderId, Listing>>;
 
-/** Live models are missing from some providers' lists, so the usual one is always offered. */
+interface Role {
+  providers: readonly ProviderId[];
+  label: string;
+  /** Shown until a model is chosen. */
+  hint: string;
+  current: (ai: AiSettings) => { provider: ProviderId; model: string } | undefined;
+  usual: (provider: ProviderId) => string | undefined;
+  change: (provider: ProviderId, model: string) => Partial<AiSettings>;
+}
+
+const pictureRole = (kind: 'image' | 'video', label: string): Role => ({
+  providers: PICTURE_PROVIDERS[kind],
+  label,
+  hint: 'From a provider, with your own key',
+  current: (ai) => pictureSettings(kind, ai),
+  usual: (provider) => usualPictureModel(kind, provider),
+  change: (provider, model) => ({ [kind]: { provider, model } }),
+});
+
+/** What each kind of model is for, and where its choice is kept. */
+const ROLES: Record<ModelKind, Role> = {
+  text: {
+    providers: PROVIDER_IDS,
+    label: 'Model',
+    hint: 'On your computer, or from a provider',
+    current: (ai) => ai,
+    usual: () => undefined,
+    change: (provider, model) => ({ mode: 'model', provider, model }),
+  },
+  voice: {
+    providers: VOICE_PROVIDERS,
+    label: 'Voice model',
+    hint: 'Needs an OpenAI, Google or xAI key',
+    current: voiceSettings,
+    usual: (provider) => VOICE_MODELS[provider as VoiceProvider],
+    change: (provider, model) => ({ voice: { provider: provider as VoiceProvider, model } }),
+  },
+  image: pictureRole('image', 'Image model'),
+  video: pictureRole('video', 'Video model'),
+};
+
+/** Newer kinds of model are missing from some providers' lists, so the usual one is always offered. */
 function withUsual(models: ModelInfo[], provider: ProviderId, kind: ModelKind): ModelInfo[] {
-  const usual = VOICE_MODELS[provider as VoiceProvider];
-  if (kind === 'text' || models.some(({ id }) => id === usual)) return models;
+  const usual = ROLES[kind].usual(provider);
+  if (!usual || models.some(({ id }) => id === usual)) return models;
   return [{ id: usual, note: 'Usual choice' }, ...models];
 }
 
@@ -82,9 +134,9 @@ function useListings(
 /** Providers on one side, the models of the chosen one on the other. Typing searches every connected provider. */
 export function ModelPicker({ kind = 'text' }: { kind?: ModelKind }) {
   const ai = useAi();
-  const providers: readonly ProviderId[] = kind === 'voice' ? VOICE_PROVIDERS : PROVIDER_IDS;
-  const voice = voiceSettings(ai) ?? { provider: 'openai' as const, model: '' };
-  const current: { provider: ProviderId; model: string } = kind === 'voice' ? voice : ai;
+  const role = ROLES[kind];
+  const { providers } = role;
+  const current = role.current(ai) ?? { provider: providers[0]!, model: '' };
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [provider, setProvider] = useState<ProviderId>(current.provider);
@@ -113,11 +165,7 @@ export function ModelPicker({ kind = 'text' }: { kind?: ModelKind }) {
     [everything, typed, provider],
   );
   const choose = (from: ProviderId, model: string) => {
-    editAi(
-      kind === 'voice'
-        ? { voice: { provider: from as VoiceProvider, model } }
-        : { mode: 'model', provider: from, model },
-    );
+    editAi(role.change(from, model));
     setOpen(false);
   };
   const show = (next: boolean) => {
@@ -136,17 +184,13 @@ export function ModelPicker({ kind = 'text' }: { kind?: ModelKind }) {
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          aria-label={`${kind === 'voice' ? 'Voice model' : 'Model'}: ${current.model || 'none chosen'}`}
+          aria-label={`${role.label}: ${current.model || 'none chosen'}`}
           className="h-auto min-h-11 w-full min-w-0 justify-between border-input bg-card px-3 py-1.5 text-left font-normal shadow-xs pointer-coarse:h-auto"
         >
           <span className="min-w-0">
             <span className="block truncate font-medium">{current.model || 'Choose a model'}</span>
             <span className="block text-sm text-muted-foreground">
-              {current.model
-                ? PROVIDERS[current.provider].title
-                : kind === 'voice'
-                  ? 'Needs an OpenAI, Google or xAI key'
-                  : 'On your computer, or from a provider'}
+              {current.model ? PROVIDERS[current.provider].title : role.hint}
             </span>
           </span>
           <ChevronsUpDown className="size-4 text-muted-foreground" />

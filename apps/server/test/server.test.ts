@@ -9,6 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { readConfig } from '../src/config.ts';
 import { createMeters } from '../src/observe/meters.ts';
+import { FakePictures } from '../src/pictures/picture-finder.fake.ts';
 import { RenderPool } from '../src/pool.ts';
 import { createServices } from '../src/services.ts';
 import { readScene } from '../src/studio.ts';
@@ -24,6 +25,8 @@ const config = readConfig({
 });
 const services = createServices(config, silent, createMeters());
 const { studio } = services;
+// The one part that would ask other people's servers.
+studio.pictures = new FakePictures();
 const app = createApp(services, folder);
 afterAll(async () => {
   await studio.close();
@@ -207,9 +210,11 @@ describe('MCP', () => {
       'compose_scene',
       'embed_scene',
       'export_scene',
+      'find_pictures',
       'import_scene',
       'list_presets',
       'read_scene',
+      'set_picture',
       'write_scene',
     ]);
     const { content } = await call('tools/call', {
@@ -222,5 +227,20 @@ describe('MCP', () => {
       arguments: { scene: { title: 'Mine', layers: [{ kind: 'noise', color: 'brown' }] } },
     });
     expect(written.content[0].text).toContain('Mine');
+    const pictured = await call('tools/call', {
+      name: 'set_picture',
+      arguments: { scene: 'cat-on-the-bed', address: 'https://example.com/cat.webm' },
+    });
+    expect(readScene(/Open: (\S+)/.exec(pictured.content[0].text)![1]!).picture).toMatchObject({
+      kind: 'video',
+      source: 'https://example.com/cat.webm',
+    });
+    const found = await call('tools/call', { name: 'find_pictures', arguments: { scene: 'campfire' } });
+    expect(found.content[0].text).toMatch(/Searched for: campfire.*credit: Somebody, CC BY 4\.0/s);
+    const refused = await call('tools/call', {
+      name: 'set_picture',
+      arguments: { scene: 'cat-on-the-bed', address: 'http://example.com/cat.png' },
+    });
+    expect(refused.isError).toBe(true);
   }, 30_000);
 });

@@ -84,8 +84,9 @@ export function createApp(
         scriptSrc: ["'self'", 'blob:', 'https://telegram.org'],
         workerSrc: ["'self'", 'blob:'],
         styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", 'data:', 'blob:'],
-        mediaSrc: ["'self'", 'blob:'],
+        // A scene's picture can be on any site. It loads when someone turns to it.
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+        mediaSrc: ["'self'", 'blob:', 'https:'],
         // People can point the studio at their own model, at any address.
         connectSrc: ["'self'", 'https:', 'http:', 'ws:', 'wss:'],
         objectSrc: ["'none'"],

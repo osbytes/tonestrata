@@ -14,6 +14,7 @@ import type { RenderCache } from './cache/render-cache.ts';
 import { drawCover } from './cover.ts';
 import { RequestError } from './errors.ts';
 import type { SceneModel } from './model.ts';
+import type { PictureFinder } from './pictures/picture-finder.ts';
 import type { Renderer } from './renderer.ts';
 import { cut } from './text.ts';
 import type { VideoMaker } from './video/video-maker.ts';
@@ -36,6 +37,8 @@ const PLAYER = fileURLToPath(new URL('../../web/dist/embed/tonestrata-player.js'
 export class Studio {
   /** The model that descriptions can go to, if one is set up. */
   readonly model: SceneModel | undefined;
+  /** Can be replaced, so that tests of the whole server ask nobody outside. */
+  pictures: PictureFinder;
   private readonly renderer: Renderer;
   private readonly cache: RenderCache;
   private readonly videoMaker: VideoMaker;
@@ -44,11 +47,13 @@ export class Studio {
     renderer: Renderer;
     cache: RenderCache;
     videoMaker: VideoMaker;
+    pictures: PictureFinder;
     model?: SceneModel | undefined;
   }) {
     this.renderer = parts.renderer;
     this.cache = parts.cache;
     this.videoMaker = parts.videoMaker;
+    this.pictures = parts.pictures;
     this.model = parts.model;
   }
 

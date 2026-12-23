@@ -12,6 +12,8 @@ import {
   Dices,
   Download,
   Headphones,
+  Image,
+  ImagePlus,
   Keyboard,
   Layers,
   Link,
@@ -89,7 +91,7 @@ export function CommandMenu({
 }) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState<Page>();
-  const { scene, past, future, saved, solo, volume } = useStudio();
+  const { scene, past, future, saved, solo, volume, view } = useStudio();
   const { status } = usePlayer();
   const ai = useAi();
   const canTalk = voiceSettings(ai) !== undefined;
@@ -239,6 +241,22 @@ export function CommandMenu({
         icon: icon(Waves),
         keys: 'D',
         run: () => studio.editScene({ drift: { ...scene.drift, mode: drifting ? 'off' : 'soft' } }),
+      },
+      {
+        value: 'view',
+        label: view === 'picture' ? 'Show the layers' : 'Show the picture',
+        group: 'Scene',
+        icon: icon(view === 'picture' ? Layers : Image),
+        keys: 'V',
+        run: () => studio.setView(view === 'picture' ? 'layers' : 'picture'),
+      },
+      {
+        value: 'picture',
+        label: scene.picture.source ? 'Change the picture' : 'Add a picture',
+        hint: 'Image or video, yours or made by a model',
+        group: 'Scene',
+        icon: icon(ImagePlus),
+        run: () => onOpen('picture'),
       },
       {
         value: 'details',

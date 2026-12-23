@@ -1,7 +1,9 @@
+import type { MadePicture } from '@tonestrata/core/imagine';
 import type { ModelComposition } from '@tonestrata/core/llm';
 import type { Credentials, ModelInfo, ModelKind, ModelSettings, ProviderId } from '@tonestrata/core/models';
 import { listModels, PROVIDER_IDS, PROVIDERS } from '@tonestrata/core/models';
-import type { Scene } from '@tonestrata/core/scene';
+import { PICTURE_PROVIDERS, usualPictureModel } from '@tonestrata/core/picture-models';
+import type { PictureKind, Scene } from '@tonestrata/core/scene';
 import { VOICE_MODELS, VOICE_PROVIDERS, type VoiceSettings } from '@tonestrata/core/voice-models';
 import { useSyncExternalStore } from 'react';
 import * as z from 'zod';
@@ -19,6 +21,9 @@ const Choice = z.object({
   remember: z.boolean(),
   /** The model for talking live. */
   voice: z.object({ provider: z.enum(VOICE_PROVIDERS), model: z.string() }).nullish(),
+  /** The models for making pictures. */
+  image: z.object({ provider: z.enum(PROVIDER_IDS), model: z.string() }).nullish(),
+  video: z.object({ provider: z.enum(PROVIDER_IDS), model: z.string() }).nullish(),
 });
 /** What the person entered for each provider. */
 const Accounts = z.partialRecord(
@@ -112,6 +117,26 @@ export function voiceSettings(from: AiSettings = settings): VoiceSettings | unde
   if (!provider) return undefined;
   const model = from.voice?.provider === provider ? from.voice.model : VOICE_MODELS[provider];
   return { ...credentialsOf(provider, from), provider, model };
+}
+
+/** Who makes pictures: the chosen model, or a usual one from a provider that is connected already. */
+export function pictureSettings(kind: PictureKind, from: AiSettings = settings): ModelSettings | undefined {
+  const chosen = from[kind];
+  if (chosen && isConnected(chosen.provider, from))
+    return { ...credentialsOf(chosen.provider, from), model: chosen.model };
+  const provider = PICTURE_PROVIDERS[kind].find((id) => usualPictureModel(kind, id) && isConnected(id, from));
+  return provider && { ...credentialsOf(provider, from), model: usualPictureModel(kind, provider) };
+}
+
+export async function imagineWithAi(
+  kind: PictureKind,
+  prompt: string,
+  signal: AbortSignal,
+): Promise<MadePicture> {
+  const model = pictureSettings(kind);
+  if (!model) throw new NotReadyError('Choose a model first.');
+  const { imagine } = await import('@tonestrata/core/imagine');
+  return imagine(kind, prompt, model, { signal });
 }
 
 export class NotReadyError extends Error {}

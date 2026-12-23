@@ -36,6 +36,21 @@ in a bass guitar's range. Walking lines are written out note by note, with a hal
 **CodeMirror 6 for patterns.** Small enough to load on demand, works on phones, and strudel.cc uses it. Monaco is several
 times larger and does not support touch.
 
+**A picture is an address or stays at home.** An image is too big for a link, and keeping uploads would need storage, limits
+and someone to answer for what is in them. So a scene names a picture by its https address, or by a random id that only
+the browser holding the file knows. A link always opens on the layers: another site learns of a visit only when someone
+turns to the picture.
+
+**Pictures are chosen by hand first.** What the libraries give for a word is often dull or beside the point. So every sound
+and common word has a few images and videos in `picture-picks.ts` that someone looked at, all from Wikimedia Commons. The
+studio offers those without asking anyone, so it is quick and sends no word of the scene. "Find more" asks Wikimedia
+Commons and Openverse, which need no key and say how each file is licensed. The search on Commons is often too busy to
+answer, but its categories always do, so each subject has a category too. Openverse allows a few searches a day, so it
+fills in for images Commons does not find. The credit is kept in the scene, because the licences ask for it.
+
+**Full screen fills the window too.** Phones and embedded browsers refuse full screen, some without saying so. So the
+picture covers the window by itself, and the browser is asked for the rest of the screen on top of that.
+
 **No database, login, translation layer or tRPC.** There is nothing to store and one small set of endpoints.
 Accounts would be worth their cost only for syncing saved scenes between devices, or a public gallery.
 

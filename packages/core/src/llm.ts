@@ -11,7 +11,7 @@ import {
 import { buildBand, PARTS, type Part } from './compose/genres.ts';
 import { SOUND_NAMES } from './dsp/instruments.ts';
 import { Random } from './dsp/primitives.ts';
-import { createModel, ModelError, type ModelSettings, PROVIDERS } from './models.ts';
+import { createModel, explain, failureOf, ModelError, type ModelSettings, PROVIDERS } from './models.ts';
 import {
   DRIFT_MODES,
   type Layer,
@@ -643,12 +643,6 @@ function askModel(settings: ModelSettings): Ask {
   };
 }
 
-/** What a failed call to a provider carries. The SDK may wrap it in an error about retrying. */
-function failureOf(error: unknown): { statusCode?: number; responseBody?: string; message: string } {
-  const { lastError } = error as { lastError?: unknown };
-  return (lastError ?? error) as { statusCode?: number; responseBody?: string; message: string };
-}
-
 function refusesFormat(error: unknown): boolean {
   const { statusCode, responseBody = '', message } = failureOf(error);
   return (
@@ -657,25 +651,6 @@ function refusesFormat(error: unknown): boolean {
       responseBody + message,
     )
   );
-}
-
-function explain(error: unknown, model: string, title: string, local: boolean | undefined): ModelError {
-  const { statusCode, message } = failureOf(error);
-  const options = { cause: error };
-  if (statusCode === 401 || statusCode === 403)
-    return new ModelError(`${title} did not accept this key.`, options);
-  if (statusCode === 402) return new ModelError(`Your ${title} account is out of credit.`, options);
-  if (statusCode === 404) return new ModelError(`${title} has no model called ${model}.`, options);
-  if (statusCode === 429)
-    return new ModelError(`${title} is limiting requests. Wait a moment and try again.`, options);
-  if (statusCode === undefined)
-    return new ModelError(
-      local
-        ? `Could not reach ${title}. Check that it is running and allows requests from this page.`
-        : `Could not reach ${title}. Check your connection.`,
-      options,
-    );
-  return new ModelError(`${title} returned an error: ${String(message).slice(0, 200)}`, options);
 }
 
 function parseJson(text: string): unknown {

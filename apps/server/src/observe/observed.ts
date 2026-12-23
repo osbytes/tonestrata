@@ -1,6 +1,7 @@
 import { type Attributes, SpanStatusCode, trace } from '@opentelemetry/api';
 import { problemFor } from '../errors.ts';
 import type { SceneModel } from '../model.ts';
+import type { PictureFinder } from '../pictures/picture-finder.ts';
 import type { Renderer } from '../renderer.ts';
 import type { VideoMaker } from '../video/video-maker.ts';
 import type { Meters } from './meters.ts';
@@ -53,6 +54,12 @@ export function observedVideoMaker(maker: VideoMaker, meters: Meters): VideoMake
     available: () => maker.available(),
     still: (picture, sound, seconds) =>
       observe(meters, 'make video', {}, () => maker.still(picture, sound, seconds)),
+  };
+}
+
+export function observedPictures(pictures: PictureFinder, meters: Meters): PictureFinder {
+  return {
+    find: (kind, search) => observe(meters, 'find pictures', { kind }, () => pictures.find(kind, search)),
   };
 }
 
