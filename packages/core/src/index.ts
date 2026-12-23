@@ -8,4 +8,5 @@ export * from './importers/index.ts';
 export * from './presets.ts';
 export * from './render.ts';
 export * from './scene.ts';
+export * from './search.ts';
 export * from './share.ts';

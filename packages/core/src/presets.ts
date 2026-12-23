@@ -933,15 +933,3 @@ const BY_ID = new Map(PRESETS.map((item) => [item.id, item]));
 export function findPreset(id: string): Preset | undefined {
   return BY_ID.get(id);
 }
-
-/** Presets whose name, description, category or layers contain every word of the query. */
-export function searchPresets(query: string): Preset[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  return PRESETS.filter(({ id, category, scene }) => {
-    const sounds = scene.layers.map((layer) =>
-      'sound' in layer ? layer.sound : 'color' in layer ? layer.color : layer.kind,
-    );
-    const haystack = [id, category, scene.title, scene.description, ...sounds].join(' ').toLowerCase();
-    return words.every((word) => haystack.includes(word));
-  });
-}

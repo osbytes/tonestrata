@@ -1025,6 +1025,83 @@ export const LEXICON: readonly Entry[] = [
   { terms: 'pomodoro', meaning: { type: 'pomodoro' } },
 ];
 
+/** Every term in the lexicon, with what it means. */
+export const PHRASES: ReadonlyMap<string, Meaning> = new Map(
+  LEXICON.flatMap(({ terms, meaning }) => terms.split('|').map((term) => [term, meaning] as const)),
+);
+
+export interface Concepts {
+  /** Names the meaning itself, so that two terms for one thing are the same. */
+  own?: string;
+  /** Everything that answers to it, and how much. */
+  all: ReadonlyMap<string, number>;
+}
+
+/** Sounds people reach for, for a use that no sound is named after. */
+const SOUNDS_FOR: Record<Purpose, Record<string, number>> = {
+  sleep: { 'noise:brown': 1, 'texture:rain': 0.9, 'texture:ocean': 0.8, 'texture:fan': 0.7 },
+  focus: { 'noise:brown': 1, 'texture:rain': 0.8, 'texture:cafe': 0.7, 'noise:pink': 0.6 },
+  meditation: { 'texture:bowls': 1, 'drone:warm': 0.8, 'texture:chimes': 0.7, 'texture:stream': 0.6 },
+  masking: { 'noise:brown': 1, 'noise:pink': 0.9, 'noise:white': 0.8, 'texture:fan': 0.7 },
+  baby: { 'texture:heartbeat': 1, 'noise:pink': 0.9, 'texture:washing machine': 0.7, 'texture:fan': 0.6 },
+  relax: { 'texture:ocean': 1, 'texture:stream': 0.9, 'texture:rain': 0.8, 'texture:birds': 0.6 },
+};
+
+const conceptsByMeaning = new Map(
+  LEXICON.map(({ meaning }, index) => [meaning, conceptsFor(meaning, index)]),
+);
+
+/** What a meaning has in common with others, for search. */
+export function conceptsOf(meaning: Meaning): Concepts {
+  return conceptsByMeaning.get(meaning) ?? conceptsFor(meaning, -1);
+}
+
+function conceptsFor(meaning: Meaning, index: number): Concepts {
+  const only = (own: string): Concepts => ({ own, all: new Map([[own, 1]]) });
+  switch (meaning.type) {
+    case 'texture':
+      return only(`texture:${meaning.sound}`);
+    case 'noise':
+      return only(`noise:${meaning.color}`);
+    case 'drone':
+      return only(`drone:${meaning.timbre}`);
+    case 'genre':
+      return only(`genre:${meaning.genre}`);
+    case 'part':
+      return only(`part:${meaning.part}`);
+    case 'instrument':
+      return only(`instrument:${meaning.sound}`);
+    case 'beat':
+      return only(`beat:${[4, 8, 13, 30].filter((limit) => meaning.rate >= limit).length}`);
+    case 'purpose':
+      return {
+        own: `purpose:${meaning.purpose}`,
+        all: new Map(Object.entries(SOUNDS_FOR[meaning.purpose])),
+      };
+    case 'place':
+      return {
+        own: `place:${index}`,
+        all: new Map(
+          meaning.layers.flatMap((layer): (readonly [string, number])[] => {
+            const level = layer.level ?? 0.5;
+            if (layer.kind === 'texture') return [[`texture:${layer.sound}`, level]];
+            if (layer.kind === 'noise') return [[`noise:${layer.color}`, level]];
+            return layer.kind === 'drone' ? [[`drone:${layer.timbre}`, level]] : [];
+          }),
+        ),
+      };
+    case 'mood':
+      return only(`mood:${index}`);
+    case 'section':
+      return only(`section:${meaning.section}`);
+    // Being understood is not the same as being here.
+    case 'missing':
+      return { all: new Map() };
+    default:
+      return only(meaning.type);
+  }
+}
+
 /** Words that change how much of the next thing is wanted. Positive is louder and busier. */
 export const AMOUNTS: Record<string, number> = {
   heavy: 0.8,

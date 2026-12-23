@@ -1,8 +1,9 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { linksFor } from '@tonestrata/core/exporters/embeds';
 import { fileName } from '@tonestrata/core/exporters/names';
-import { PRESETS, searchPresets } from '@tonestrata/core/presets';
+import { PRESETS } from '@tonestrata/core/presets';
 import type { Scene } from '@tonestrata/core/scene';
+import { searchPresets } from '@tonestrata/core/search';
 import type { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import * as z from 'zod';
