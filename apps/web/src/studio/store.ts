@@ -127,16 +127,17 @@ class Studio {
     this.editScene({ layers }, key && `${index}.${key}`);
   }
 
-  /** `from` names the scene they came from, when several arrive at once. */
-  addLayers(added: readonly Layer[], from?: string): void {
+  /** `from` names the scene they came from, when several arrive at once. `at` is where the first goes: last if left out. */
+  addLayers(added: readonly Layer[], from?: string, at = this.state.scene.layers.length): void {
     const room = 16 - this.state.scene.layers.length;
     if (room <= 0) {
       this.notify('A scene holds 16 sounds. Remove one to add another.');
       return;
     }
-    const layers = [...this.state.scene.layers, ...added.slice(0, room)];
-    this.editScene({ layers });
-    this.select(layers.length - 1);
+    const fitting = added.slice(0, room);
+    this.editScene({ layers: this.state.scene.layers.toSpliced(at, 0, ...fitting) });
+    // Not select(): the new sound may take the position of the open one, and is still another sound.
+    this.set({ selected: at + fitting.length - 1, opening: this.state.opening + 1 });
     if (added.length > room) this.notify(`Added ${room} of ${added.length} sounds. A scene holds 16.`, true);
     else if (from) this.notify(`Added the sounds of ${from}`, true);
   }
