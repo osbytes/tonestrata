@@ -3,7 +3,7 @@ import { escapeHtml, linksFor, MAX_CHAT_LINK } from '@tonestrata/core/exporters/
 import { findPreset } from '@tonestrata/core/presets';
 import { layerLabel, type Scene } from '@tonestrata/core/scene';
 import { hashFor } from '@tonestrata/core/share';
-import { cut } from './studio.ts';
+import { cut } from './text.ts';
 
 const MAX_COMPONENT_BYTES = 3000;
 

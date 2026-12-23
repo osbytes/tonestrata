@@ -14,6 +14,8 @@ services:
     volumes:
       - cache:/cache
     init: true
+    # A little longer than SHUTDOWN_SECONDS, so that renders under way can finish.
+    stop_grace_period: 30s
     restart: unless-stopped
     logging:
       driver: local

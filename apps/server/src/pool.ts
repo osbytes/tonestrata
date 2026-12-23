@@ -1,18 +1,8 @@
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { ModelError } from '@tonestrata/core/models';
-import type { JobName, Jobs, Reply } from './render.worker.ts';
-
-/** The caller asked for something that cannot be done. Its message is safe to show. */
-export class RequestError extends Error {}
-export class BusyError extends Error {}
-
-/** What to tell a person when something fails, if the failure has words meant for them. */
-export function problemFor(error: unknown): string | undefined {
-  return error instanceof BusyError || error instanceof RequestError || error instanceof ModelError
-    ? error.message
-    : undefined;
-}
+import { BusyError, RequestError } from './errors.ts';
+import type { Reply, WorkerSettings } from './render.worker.ts';
+import type { JobName, Jobs, Renderer } from './renderer.ts';
 
 interface Task {
   name: JobName;
@@ -25,11 +15,13 @@ const MAX_WAITING = 24;
 const TIME_LIMIT_MS = 120_000;
 
 /** From source, a worker thread needs tsx registered first; the built server has plain JavaScript beside it. */
-function startWorker(): Worker {
-  if (!import.meta.url.endsWith('.ts')) return new Worker(new URL('./render.worker.js', import.meta.url));
+function startWorker(settings: WorkerSettings): Worker {
+  if (!import.meta.url.endsWith('.ts'))
+    return new Worker(new URL('./render.worker.js', import.meta.url), { workerData: settings });
   const file = JSON.stringify(new URL('./render.worker.ts', import.meta.url).href);
   return new Worker(`import('tsx/esm/api').then(({ register }) => { register(); return import(${file}); })`, {
     eval: true,
+    workerData: settings,
   });
 }
 
@@ -37,47 +29,53 @@ function startWorker(): Worker {
  * Renders away from the web server's thread. A pattern from a stranger's link can be slow by design, so a job that
  * overruns is stopped by ending its thread.
  */
-export class RenderPool {
+export class RenderPool implements Renderer {
   private readonly size: number;
   private readonly idle: Worker[] = [];
-  private readonly waiting: Task[] = [];
+  private readonly queue: Task[] = [];
   /** What each thread is doing, if anything. */
   private readonly workers = new Map<Worker, { task: Task; timer: NodeJS.Timeout } | undefined>();
   private closed = false;
   private readonly timeLimit: number;
+  private readonly settings: WorkerSettings;
 
   /** `timeLimit` is in milliseconds. People waiting for their own computer can allow far more than a server should. */
-  constructor(options: { size?: number; timeLimit?: number } = {}) {
+  constructor(options: { ffmpeg: string; size?: number; timeLimit?: number }) {
     this.size = options.size ?? Math.max(1, Math.min(4, availableParallelism() - 1));
     this.timeLimit = options.timeLimit ?? TIME_LIMIT_MS;
+    this.settings = { ffmpeg: options.ffmpeg };
   }
 
   run<Name extends JobName>(name: Name, input: Jobs[Name]['input']): Promise<Jobs[Name]['output']> {
     if (this.closed) return Promise.reject(new BusyError('The server is stopping.'));
-    if (this.waiting.length >= MAX_WAITING)
+    if (this.queue.length >= MAX_WAITING)
       return Promise.reject(new BusyError('Too much is being rendered right now. Try again in a minute.'));
     return new Promise((resolve, reject) => {
-      this.waiting.push({ name, input, resolve: resolve as Task['resolve'], reject });
+      this.queue.push({ name, input, resolve: resolve as Task['resolve'], reject });
       this.next();
     });
+  }
+
+  waiting(): number {
+    return this.queue.length;
   }
 
   async close(): Promise<void> {
     this.closed = true;
     const stopping = new BusyError('The server is stopping.');
-    for (const task of this.waiting.splice(0)) task.reject(stopping);
+    for (const task of this.queue.splice(0)) task.reject(stopping);
     await Promise.all([...this.workers.keys()].map((worker) => this.discard(worker, stopping)));
   }
 
   private next(): void {
-    if (this.waiting.length === 0) return;
+    if (this.queue.length === 0) return;
     const worker = this.idle.pop() ?? (this.workers.size < this.size ? this.add() : undefined);
-    const task = worker && this.waiting.shift();
+    const task = worker && this.queue.shift();
     if (worker && task) this.give(worker, task);
   }
 
   private add(): Worker {
-    const worker = startWorker();
+    const worker = startWorker(this.settings);
     this.workers.set(worker, undefined);
     worker.on('message', (reply: Reply) => this.finish(worker, reply));
     worker.on('error', (error: Error) => void this.discard(worker, error));

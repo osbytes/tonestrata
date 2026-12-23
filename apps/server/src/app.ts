@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -13,13 +12,13 @@ import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
 import * as z from 'zod';
 import about from '../package.json' with { type: 'json' };
-import { answerDiscord, isFromDiscord } from './discord.ts';
-import { limitTo } from './limits.ts';
+import { BusyError, RequestError } from './errors.ts';
+import { limitTo } from './limits/middleware.ts';
 import { createMcpServer } from './mcp.ts';
+import { observeRequests } from './observe/requests.ts';
 import { homeTags, oembed, previewTags } from './page.ts';
-import { BusyError, RequestError } from './pool.ts';
-import { EXPORTS, LONGEST_EXPORT, RENDER_VERSION, readScene, type Studio } from './studio.ts';
-import { TelegramBot } from './telegram.ts';
+import type { Services } from './services.ts';
+import { EXPORTS, LONGEST_EXPORT, RENDER_VERSION, readScene } from './studio.ts';
 
 const ComposeRequest = z.object({
   text: z.string().trim().min(1).max(600),
@@ -32,14 +31,19 @@ const FOREVER = 'public, max-age=31536000, immutable';
 /** An engine update changes how the same address sounds, so rendered files are asked about again. */
 const A_DAY = 'public, max-age=86400';
 
-/** `webRoot` is the folder with the built studio. */
-export function createApp(studio: Studio, webRoot: string): Hono {
-  const { config } = studio;
+/** `webRoot` is the folder with the built studio. `stopping` tells when no new visitors should be sent here. */
+export function createApp(
+  { config, studio, bots, limiters, background, log, meters }: Services,
+  webRoot: string,
+  stopping?: AbortSignal,
+): Hono {
   const app = new Hono();
   const originOf = (context: Context) => config.origin || new URL(context.req.url).origin;
-  const media = limitTo(60, config.trustProxy);
-  const heavy = limitTo(12, config.trustProxy);
-  const calls = limitTo(60, config.trustProxy);
+  const limit = (name: string, requests: number) =>
+    limitTo(name, requests, { limiters, meters, trustProxy: config.trustProxy });
+  const media = limit('media', 60);
+  const heavy = limit('heavy', 12);
+  const calls = limit('calls', 60);
 
   app.onError((error, context) => {
     if (
@@ -58,9 +62,15 @@ export function createApp(studio: Studio, webRoot: string): Hono {
       return context.json({ error: error.message }, 503);
     }
     if (error instanceof ModelError) return context.json({ error: error.message }, 502);
-    console.error(error);
-    return context.json({ error: 'Something went wrong on the server.' }, 500);
+    const id = context.get('requestId');
+    log.error({ err: error, requestId: id }, 'request failed');
+    return context.json(
+      { error: `Something went wrong on the server. If you report it, mention ${id}.` },
+      500,
+    );
   });
+
+  app.use(observeRequests(log, meters));
 
   app.use(
     secureHeaders({
@@ -90,12 +100,16 @@ export function createApp(studio: Studio, webRoot: string): Hono {
   // The studio's script is large, and text shrinks to a third. Sound and pictures are compressed already.
   for (const path of ['/', '/s/*', '/p/*', '/assets/*', '/embed/*']) app.use(path, compress());
 
+  // Whether to restart this server, and whether to send it visitors.
   app.get('/health', (context) => context.json({ ok: true, version: about.version }));
+  app.get('/ready', (context) =>
+    stopping?.aborted ? context.json({ ok: false, reason: 'stopping' }, 503) : context.json({ ok: true }),
+  );
 
   app.get('/api/config', (context) =>
     context.json({
       origin: originOf(context),
-      model: config.model?.model ?? null,
+      model: studio.model?.name ?? null,
       discordClientId: config.discord?.appId ?? null,
     }),
   );
@@ -107,6 +121,13 @@ export function createApp(studio: Studio, webRoot: string): Hono {
     );
   });
 
+  const warm = async (scene: Scene, video: boolean) => {
+    await Promise.all([studio.cover(scene), video && studio.video(scene)]).catch((error) => {
+      // The chat app asks again by itself, and by then there may be room.
+      if (!(error instanceof BusyError)) throw error;
+    });
+  };
+
   // Pages. The scene is in the address, so its card can be written into the page before any script runs.
   const page = async (context: Context, scene: Scene | undefined) => {
     const html = readPage(webRoot);
@@ -115,7 +136,7 @@ export function createApp(studio: Studio, webRoot: string): Hono {
     if (!scene) return context.html(html.replace('<!--meta-->', () => homeTags(originOf(context))));
     const video = await studio.canMakeVideo();
     // Chat apps ask for the picture and video a moment after the page: start on them now.
-    void warm(studio, scene, video);
+    if (scene.layers.length > 0) background.start('preview', () => warm(scene, video));
     const tags = previewTags(scene, originOf(context), { path: new URL(context.req.url).pathname, video });
     return context.html(html.replace('<!--meta-->', () => tags));
   };
@@ -203,30 +224,7 @@ export function createApp(studio: Studio, webRoot: string): Hono {
     return transport.handleRequest(context.req.raw);
   });
 
-  const { discord, telegram } = config;
-  if (discord) {
-    app.post('/discord/interactions', bodyLimit({ maxSize: 64 * 1024 }), async (context) => {
-      const body = await context.req.text();
-      const headers = {
-        signature: context.req.header('x-signature-ed25519'),
-        timestamp: context.req.header('x-signature-timestamp'),
-      };
-      if (!isFromDiscord(discord.publicKey, headers, body)) return context.text('Bad signature', 401);
-      const { reply, later } = answerDiscord(studio, originOf(context), body);
-      later?.catch((error) => console.error('discord reply failed:', error));
-      return context.json(reply);
-    });
-  }
-  if (telegram?.secret) {
-    app.post('/telegram/webhook', bodyLimit({ maxSize: 256 * 1024 }), async (context) => {
-      if (!sameText(context.req.header('x-telegram-bot-api-secret-token') ?? '', telegram.secret))
-        return context.text('Bad secret', 401);
-      const bot = new TelegramBot(studio, originOf(context), telegram.token);
-      // Answer first: Telegram sends the update again if this takes too long.
-      bot.handle(await context.req.json()).catch((error) => console.error('telegram update failed:', error));
-      return context.body(null, 200);
-    });
-  }
+  for (const bot of bots) bot.routes(app);
 
   app.use('/assets/*', async (context, next) => {
     await next();
@@ -242,21 +240,9 @@ function sceneFor(file: string): Scene {
   return decodeScene(file.replace(/\.\w+$/, ''));
 }
 
-async function warm(studio: Studio, scene: Scene, video: boolean): Promise<void> {
-  if (scene.layers.length === 0) return;
-  await Promise.all([studio.cover(scene), video ? studio.video(scene) : undefined]).catch((error) => {
-    if (!(error instanceof BusyError)) console.error('preview failed:', error);
-  });
-}
-
 function readPage(webRoot: string): string | undefined {
   const path = `${webRoot}/index.html`;
   return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
-}
-
-function sameText(a: string, b: string): boolean {
-  const [left, right] = [Buffer.from(a), Buffer.from(b)];
-  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 /** Sends bytes, or the part asked for: Safari and chat apps will not play media without ranges. */

@@ -7,9 +7,13 @@ import { Command, InvalidArgumentError, Option } from 'commander';
 import about from '../package.json' with { type: 'json' };
 
 const { readConfig } = await import('./config.ts');
-const { RenderPool } = await import('./pool.ts');
-const { EXPORTS, LOCAL_TIME_LIMIT_MS, LONGEST_LOCAL_EXPORT, readScene, requireUnderstood, Studio } =
-  await import('./studio.ts');
+const { createLog } = await import('./observe/log.ts');
+const { createMeters } = await import('./observe/meters.ts');
+const { createBots, createStudio } = await import('./services.ts');
+const { Background } = await import('./background.ts');
+const { EXPORTS, LOCAL_TIME_LIMIT_MS, LONGEST_LOCAL_EXPORT, readScene, requireUnderstood } = await import(
+  './studio.ts'
+);
 const { linksFor, SNIPPETS, snippetFor } = await import('@tonestrata/core/exporters/index');
 const { CATEGORIES, PRESETS, searchPresets } = await import('@tonestrata/core/presets');
 type Scene = import('@tonestrata/core/scene').Scene;
@@ -24,7 +28,18 @@ try {
   process.exit(1);
 }
 const origin = config.origin || `http://localhost:${config.port}`;
-const studio = new Studio(config, new RenderPool({ timeLimit: LOCAL_TIME_LIMIT_MS }));
+// Standard output is for the answer, which other programs read.
+const log = createLog(config.logLevel ?? 'warn', 'stderr');
+const meters = createMeters();
+const studio = createStudio(config, log, meters, { timeLimit: LOCAL_TIME_LIMIT_MS });
+
+async function register(name: string, missing: string): Promise<void> {
+  const tools = { studio, background: new Background(log), log, meters, origin: config.origin };
+  const bot = createBots(config, tools).find((candidate) => candidate.name === name);
+  if (!bot) throw new Error(missing);
+  console.log(await bot.register());
+}
+
 const seconds = (value: string) => {
   const number = Number(value);
   if (!Number.isInteger(number) || number < 1 || number > LONGEST_LOCAL_EXPORT)
@@ -160,37 +175,14 @@ program
 program
   .command('discord-register')
   .description('add the /tonestrata command to your Discord app (reads DISCORD_APP_ID and DISCORD_BOT_TOKEN)')
-  .action(async () => {
-    const { DISCORD_APP_ID: appId, DISCORD_BOT_TOKEN: token } = process.env;
-    if (!appId || !token) throw new Error('Set DISCORD_APP_ID and DISCORD_BOT_TOKEN first.');
-    const { registerDiscordCommands } = await import('./discord.ts');
-    await registerDiscordCommands(appId, token);
-    console.log('The /tonestrata command is registered.');
-  });
+  .action(() => register('discord', 'Set DISCORD_APP_ID and DISCORD_BOT_TOKEN first.'));
 
 program
   .command('telegram-register')
   .description('point your Telegram bot at PUBLIC_ORIGIN')
-  .action(async () => {
-    if (!config.telegram?.secret || !config.origin.startsWith('https://')) {
-      throw new Error('Set TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and an https PUBLIC_ORIGIN first.');
-    }
-    const { TelegramBot } = await import('./telegram.ts');
-    const bot = new TelegramBot(studio, config.origin, config.telegram.token);
-    await bot.call('setWebhook', {
-      url: `${config.origin}/telegram/webhook`,
-      secret_token: config.telegram.secret,
-      allowed_updates: ['message', 'inline_query'],
-    });
-    await bot.call('setMyCommands', {
-      commands: [
-        { command: 'compose', description: 'Make a sound from a description' },
-        { command: 'scene', description: 'Play a ready-made scene' },
-        { command: 'help', description: 'How this works' },
-      ],
-    });
-    console.log('Telegram now sends messages to this server.');
-  });
+  .action(() =>
+    register('telegram', 'Set TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET and an https PUBLIC_ORIGIN first.'),
+  );
 
 try {
   await program.parseAsync();

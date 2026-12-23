@@ -29,5 +29,9 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm vet && pnpm build
 - Everything the studio can do to a scene is also possible from the command line and MCP.
 - Use shadcn components, `ScrollArea` for anything that scrolls, and the colour tokens in `styles.css`.
 - Touch targets are at least 44 px on touch screens. Respect reduced motion.
+- On the server, what comes from outside sits behind an interface with an adapter, a fake beside it and a shared contract
+  test, and is wired in `services.ts`. A new setting goes in `config.ts` and `deploy/.env.example`; nothing else reads
+  `process.env`. See [docs/PRINCIPLES.md](docs/PRINCIPLES.md#how-the-server-is-built).
+- Log with `log`, never `console`, outside the command line's own answers. Never log a scene, prompt, address or token.
 - No analytics. Models are off until someone sets one up.
 - Names are whole words. Comments say why, not what.
