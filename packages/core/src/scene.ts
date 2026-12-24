@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { findVariant } from './variants.ts';
 
 export const NOISE_COLORS = ['white', 'pink', 'brown', 'blue', 'violet', 'grey', 'green'] as const;
 export const TEXTURES = [
@@ -118,6 +119,8 @@ export const TextureLayer = z.object({
   kind: z.literal('texture'),
   ...layerBase,
   sound: z.enum(TEXTURES).default('rain'),
+  /** Which kind of the sound, from variants.ts. Empty is the usual one, and so is one this version does not know. */
+  variant: z.string().max(40).default(''),
   density: unit(0.5),
   tone: unit(0.5),
   motion: unit(0.5),
@@ -256,7 +259,7 @@ export function layerLabel(layer: Layer): string {
     case 'noise':
       return `${capitalize(layer.color)} noise`;
     case 'texture':
-      return capitalize(layer.sound);
+      return findVariant(layer.sound, layer.variant).label || capitalize(layer.sound);
     case 'drone':
       return `${capitalize(layer.timbre)} drone`;
     case 'beat':

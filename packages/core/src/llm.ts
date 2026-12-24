@@ -9,6 +9,8 @@ import {
   titleFrom,
 } from './compose/compose.ts';
 import { buildBand, PARTS, type Part } from './compose/genres.ts';
+import { variantNamed } from './compose/lexicon.ts';
+import { rename } from './compose/rename.ts';
 import { SOUND_NAMES } from './dsp/instruments.ts';
 import { Random } from './dsp/primitives.ts';
 import { createModel, explain, failureOf, ModelError, type ModelSettings, PROVIDERS } from './models.ts';
@@ -26,6 +28,7 @@ import {
 } from './scene.ts';
 import { tidyScene } from './share.ts';
 import { interpret, PatternError } from './strudel/interpret.ts';
+import { findVariant, variantsOf } from './variants.ts';
 
 /**
  * What the model fills in. One flat layer shape with every field required: small local models follow it far
@@ -37,7 +40,7 @@ const DraftLayer = z.object({
   sound: z
     .string()
     .describe(
-      'texture: a texture name. noise: a colour. drone: a timbre. beat: binaural or isochronic. pattern: empty',
+      'texture: a texture name, with its kind in brackets if it is not the usual one, such as rain (tin roof). noise: a colour. drone: a timbre. beat: binaural or isochronic. pattern: empty',
     ),
   level: z.number().describe('0 to 1. 0.6 is normal, 0.3 is background'),
   mute: z.boolean().describe('true keeps the layer but silences it. Usually false'),
@@ -129,7 +132,12 @@ For "no birds, louder wind, and slower" the answer would be:
 export const SYSTEM = `You design soundscapes and backing tracks for a synthesis engine. You answer in JSON.
 
 A scene is 1 to 8 layers played together. Kinds:
-- texture: a synthesised environment. sound is one of: ${TEXTURES.join(', ')}.
+- texture: a synthesised environment. sound is one of these, or one with a kind of it in brackets, such as "rain (tin roof)": ${TEXTURES.map(
+  (sound) =>
+    `${sound} [${variantsOf(sound)
+      .flatMap(({ id }) => id || [])
+      .join(', ')}]`,
+).join('; ')}.
 - noise: sound is one of: ${NOISE_COLORS.join(', ')}.
 - drone: a held chord. sound is one of: ${TIMBRES.join(', ')}. notes are like D2 A2 D3.
 - beat: a brainwave tone. rate in Hz: 2.5 deep sleep, 6 meditation, 10 calm, 14 to 18 focus, 40 gamma. Only when asked for.
@@ -184,6 +192,9 @@ export async function composeWithModel(
   } = {},
 ): Promise<ModelComposition> {
   const { current, signal } = options;
+  // A name is taken word for word, which needs no model.
+  const renamed = current && rename(text, current);
+  if (renamed && renamed.understood.length > 0) return { ...renamed, mode: 'edit' };
   const ask = options.ask ?? askModel(settings);
   // A matcher knows chord names, keys and slang that small models get wrong.
   const local = compose(text, current);
@@ -302,7 +313,7 @@ function describeScene(scene: Scene): unknown {
 function soundOf(layer: Layer): string {
   switch (layer.kind) {
     case 'texture':
-      return layer.sound;
+      return layer.variant ? `${layer.sound} (${findVariant(layer.sound, layer.variant).id})` : layer.sound;
     case 'noise':
       return layer.color;
     case 'drone':
@@ -365,12 +376,20 @@ function revise(
     // Settings the reply has no place for, such as noise bands and drift, stay with the sound.
     if (original)
       layers[at] =
-        original.kind === layer.kind ? ({ ...original, ...layer, name: original.name } as LayerInput) : layer;
+        original.kind === layer.kind
+          ? ({ ...withoutStaleVariant(original, layer), ...layer, name: original.name } as LayerInput)
+          : layer;
     else layers.push(layer);
   });
   const kept = layers.filter((layer) => layer !== undefined).slice(0, 16);
   return { scene: tidyScene(Scene.parse({ ...base, layers: kept })), notes };
 }
+
+/** A kind belongs to one sound, so it goes when the sound does. */
+const withoutStaleVariant = (original: Layer, layer: LayerInput): Layer =>
+  original.kind === 'texture' && layer.kind === 'texture' && original.sound !== layer.sound
+    ? { ...original, variant: '' }
+    : original;
 
 const numberIn = (value: string | undefined) => (value?.trim() ? Number.parseFloat(value) : Number.NaN);
 
@@ -486,8 +505,19 @@ function toLayer(layer: DraftLayer, root: string, sections: number): LayerInput 
   const shape = { tone: unit(layer.tone, 0.5), motion: unit(layer.motion, 0.5) };
   switch (layer.kind) {
     case 'texture': {
-      const sound = closest(TEXTURES, layer.sound) ?? closest(TEXTURES, layer.name);
-      return sound && { kind: 'texture', ...base, ...shape, sound, density: unit(layer.density, 0.5) };
+      // The kind goes first, or "train (steam)" and "stream (waterfall)" could be read as other sounds.
+      const [, plain = layer.sound, kind = ''] = /^([^([]+)[([]([^)\]]*)/.exec(layer.sound) ?? [];
+      const sound = closest(TEXTURES, plain) ?? closest(TEXTURES, layer.name);
+      if (!sound) return undefined;
+      const variant = kind ? variantNamed(sound, kind) : undefined;
+      return {
+        kind: 'texture',
+        ...base,
+        ...shape,
+        sound,
+        ...(variant !== undefined && { variant }),
+        density: unit(layer.density, 0.5),
+      };
     }
     case 'noise':
       return { kind: 'noise', ...base, color: closest(NOISE_COLORS, layer.sound) ?? 'pink' };
@@ -568,7 +598,7 @@ const TEXT_LIMITS: Record<string, number> = {
   description: 160,
   reply: 200,
   name: 30,
-  sound: 20,
+  sound: 40,
   code: 400,
   value: 160,
 };

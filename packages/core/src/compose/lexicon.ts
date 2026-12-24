@@ -1,10 +1,11 @@
 import type { DroneLayer, LayerInput, NoiseColor, Scale, Texture, Timbre } from '../scene.ts';
 import type { ArrangementPart } from '../sections.ts';
+import { type VariantOf, variantsOf } from '../variants.ts';
 import type { GenreName, Part } from './genres.ts';
 
 /** What a word or phrase asks for. */
 export type Meaning =
-  | { type: 'texture'; sound: Texture; tweak?: TextureTweak }
+  | { type: 'texture'; sound: Texture; variant?: string; tweak?: TextureTweak }
   | { type: 'noise'; color: NoiseColor }
   | { type: 'drone'; timbre: Timbre; notes?: DroneLayer['notes'] }
   | { type: 'place'; layers: readonly LayerInput[]; space?: number }
@@ -53,7 +54,7 @@ export interface Mood {
 const texture = (
   sound: Texture,
   level: number,
-  tweak: TextureTweak & { pan?: number; send?: number } = {},
+  tweak: TextureTweak & { pan?: number; send?: number; variant?: string } = {},
 ): LayerInput => ({ kind: 'texture', sound, level, ...tweak });
 const noise = (color: NoiseColor, level: number): LayerInput => ({ kind: 'noise', color, level });
 
@@ -66,6 +67,14 @@ const instead = (terms: string, sound: string, closest: string): Entry => ({
   terms,
   meaning: { type: 'instrument', sound, closest },
 });
+
+/** Words for one kind of a sound, on top of the names the kind goes by. */
+const kind = <Sound extends Texture>(
+  terms: string,
+  sound: Sound,
+  variant: VariantOf<Sound>,
+  tweak?: TextureTweak,
+): Entry => ({ terms, meaning: { type: 'texture', sound, variant, ...(tweak && { tweak }) } });
 
 interface Entry {
   terms: string;
@@ -88,10 +97,6 @@ export const LEXICON: readonly Entry[] = [
     meaning: { type: 'texture', sound: 'rain', tweak: { density: 0.95, tone: 0.8, motion: 0.05 } },
   },
   {
-    terms: 'hail|hailstorm|hailstones|sleet',
-    meaning: { type: 'texture', sound: 'rain', tweak: { density: 0.7, tone: 0.95, motion: 0.7 } },
-  },
-  {
     terms: 'drips|dripping|water drops|water droplets|droplets|dripping water',
     meaning: { type: 'texture', sound: 'drips' },
   },
@@ -103,12 +108,7 @@ export const LEXICON: readonly Entry[] = [
     terms: 'downpour|pouring rain|torrential rain|monsoon|cloudburst|pouring|bucketing down',
     meaning: { type: 'texture', sound: 'rain', tweak: { density: 0.95, tone: 0.45 } },
   },
-  {
-    terms:
-      'rain on a roof|rain on the roof|rain on a tent|rain on the window|rain on a window|tin roof|rain on glass|rain on leaves|tent|umbrella',
-    meaning: { type: 'texture', sound: 'rain', tweak: { density: 0.6, tone: 0.3 } },
-  },
-  { terms: 'thunder|lightning|thunderclaps|rumble|rumbling', meaning: { type: 'texture', sound: 'thunder' } },
+  { terms: 'thunder|lightning|rumble|rumbling', meaning: { type: 'texture', sound: 'thunder' } },
   {
     terms: 'thunderstorm|storm|stormy|tempest',
     meaning: {
@@ -122,28 +122,20 @@ export const LEXICON: readonly Entry[] = [
   },
   { terms: 'ocean|sea|waves|surf|shore|tide|tides', meaning: { type: 'texture', sound: 'ocean' } },
   {
-    terms: 'stream|river|brook|creek|water|flowing water|babbling brook|fountain|rapids',
+    terms: 'stream|brook|creek|water|flowing water|babbling brook',
     meaning: { type: 'texture', sound: 'stream' },
   },
   {
-    terms: 'waterfall|cascade|waterfalls|niagara',
-    meaning: {
-      type: 'place',
-      layers: [texture('stream', 0.7, { density: 1, tone: 0.6 }), noise('pink', 0.45)],
-    },
-  },
-  {
-    terms: 'underwater|submarine|diving|deep sea|aquarium|submerged',
+    terms: 'underwater|submarine|submerged',
     meaning: { type: 'texture', sound: 'underwater' },
   },
   {
-    terms:
-      'wind|windy|breeze|breezy|gust|gusts|gale|blizzard|snowstorm|snow storm|snowfall|snowing|snowy|howling wind',
+    terms: 'wind|windy|breeze|breezy|gust|gusts|snowfall|snowing|snowy',
     meaning: { type: 'texture', sound: 'wind' },
   },
   { terms: 'leaves|rustling|trees|rustle|foliage|branches', meaning: { type: 'texture', sound: 'leaves' } },
   {
-    terms: 'fire|campfire|fireplace|bonfire|crackling fire|hearth|embers|flames|log fire',
+    terms: 'fire|campfire|fireplace|crackling fire|hearth|flames|log fire',
     meaning: { type: 'texture', sound: 'fire' },
   },
   // Animals
@@ -152,16 +144,16 @@ export const LEXICON: readonly Entry[] = [
     meaning: { type: 'texture', sound: 'gulls' },
   },
   {
-    terms: 'birds|bird|birdsong|songbirds|chirping|dawn chorus|robins|sparrows',
+    terms: 'birds|bird|birdsong|songbirds|chirping|dawn chorus|robins',
     meaning: { type: 'texture', sound: 'birds' },
   },
   { terms: 'owls|owl|hooting|hoots|hooting owl', meaning: { type: 'texture', sound: 'owls' } },
   {
-    terms: 'frogs|frog|toads|toad|bullfrogs|bullfrog|tree frogs|croaking|ribbit|ribbits',
+    terms: 'frogs|frog|toads|toad|croaking|ribbit|ribbits',
     meaning: { type: 'texture', sound: 'frogs' },
   },
   {
-    terms: 'wolves|wolf|howling wolves|howling wolf|wolf howl|coyotes|coyote|wolf pack',
+    terms: 'wolves|wolf|howling wolves|howling wolf|wolf howl|wolf pack',
     meaning: { type: 'texture', sound: 'wolves' },
   },
   {
@@ -170,22 +162,21 @@ export const LEXICON: readonly Entry[] = [
   },
   { terms: 'cicadas|cicada|buzzing insects', meaning: { type: 'texture', sound: 'cicadas' } },
   {
-    terms: 'crickets|cricket|insects|bugs|grasshoppers|katydids',
+    terms: 'crickets|cricket|insects|bugs|grasshoppers',
     meaning: { type: 'texture', sound: 'crickets' },
   },
-  { terms: 'cat|purr|purring|kitten|purring cat', meaning: { type: 'texture', sound: 'purr' } },
+  { terms: 'cat|purr|purring|purring cat', meaning: { type: 'texture', sound: 'purr' } },
   // People and machines
   {
-    terms:
-      'crowd|chatter|babble|murmur|people talking|conversation|voices|bar|pub|restaurant|people|crowds|market|marketplace',
+    terms: 'chatter|babble|murmur|people talking|conversation|voices|bar|pub|people',
     meaning: { type: 'texture', sound: 'cafe' },
   },
   {
-    terms: 'traffic|cars|highway|road|motorway|street|freeway|intersection',
+    terms: 'traffic|cars|road|street|intersection',
     meaning: { type: 'texture', sound: 'traffic' },
   },
   {
-    terms: 'train|railway|railroad|subway|train ride|train journey|sleeper train|tracks',
+    terms: 'train|railway|railroad|train ride|train journey|sleeper train|tracks',
     meaning: { type: 'texture', sound: 'train' },
   },
   {
@@ -193,51 +184,37 @@ export const LEXICON: readonly Entry[] = [
     meaning: { type: 'texture', sound: 'cabin' },
   },
   {
-    terms:
-      'fan|air conditioner|air conditioning|ac unit|ventilation|box fan|hvac|vacuum|vacuum cleaner|hair dryer|hairdryer|refrigerator|fridge',
+    terms: 'fan|box fan',
     meaning: { type: 'texture', sound: 'fan' },
   },
   {
-    terms: 'washing machine|washer|laundry|laundromat|tumble dryer|dryer|clothes dryer',
+    terms: 'washing machine|washer|laundry|laundromat',
     meaning: { type: 'texture', sound: 'washing machine' },
-  },
-  {
-    terms: 'dishwasher',
-    meaning: {
-      type: 'texture',
-      sound: 'washing machine',
-      tweak: { density: 0.35, tone: 0.65, motion: 0.05 },
-    },
   },
   {
     terms: 'spin cycle|washing machine spinning',
     meaning: { type: 'texture', sound: 'washing machine', tweak: { density: 0.95, motion: 0.05 } },
   },
   {
-    terms:
-      'typing|keyboard typing|typing on a keyboard|mechanical keyboard|computer keyboard|typewriter|keystrokes',
+    terms: 'typing|keyboard typing|typing on a keyboard|computer keyboard|keystrokes',
     meaning: { type: 'texture', sound: 'typing' },
   },
   {
-    terms: 'footsteps|footstep|walking|steps|walking on gravel|gravel path',
+    terms: 'footsteps|footstep|walking|steps',
     meaning: { type: 'texture', sound: 'footsteps' },
-  },
-  {
-    terms: 'footsteps in snow|footsteps in the snow|walking in snow|walking in the snow|snowy footsteps',
-    meaning: { type: 'texture', sound: 'footsteps', tweak: { density: 0.35, tone: 0.2, motion: 0.8 } },
   },
   {
     terms: 'vinyl|record player|turntable|crackle|crackles|record crackle|vinyl crackle',
     meaning: { type: 'texture', sound: 'vinyl' },
   },
   {
-    terms: 'clock|ticking|tick tock|ticking clock|grandfather clock|metronome',
+    terms: 'clock|ticking|tick tock|ticking clock',
     meaning: { type: 'texture', sound: 'clock' },
   },
   { terms: 'heartbeat|heart beat|pulse|heart', meaning: { type: 'texture', sound: 'heartbeat' } },
   // Bells
   {
-    terms: 'singing bowls|singing bowl|tibetan bowls|bowls|gong|gongs',
+    terms: 'singing bowls|singing bowl|tibetan bowls|bowls',
     meaning: { type: 'texture', sound: 'bowls' },
   },
   {
@@ -246,6 +223,139 @@ export const LEXICON: readonly Entry[] = [
     meaning: { type: 'texture', sound: 'church bells' },
   },
   { terms: 'wind chimes|chimes|windchimes', meaning: { type: 'texture', sound: 'chimes' } },
+  // One kind of a sound
+  kind(
+    'tin roof|metal roof|rain on a tin roof|rain on the tin roof|rain on tin|rain on a roof|rain on the roof|rain on roof|rain on a metal roof|rain on the rooftop|rooftop rain',
+    'rain',
+    'tin roof',
+  ),
+  kind(
+    'tent|umbrella|rain on a tent|rain on the tent|rain on an umbrella|rain on canvas|under an umbrella|inside a tent',
+    'rain',
+    'tent',
+  ),
+  kind(
+    'rain on the window|rain on a window|rain on windows|rain on glass|rain against the window|rain on a windowpane|windowpane|window pane',
+    'rain',
+    'window',
+  ),
+  kind(
+    'rain on leaves|rain on the leaves|rain in the trees|rain in the forest|rain in a forest|forest rain',
+    'rain',
+    'leaves',
+  ),
+  kind(
+    'puddles|puddle|rain in puddles|rain on puddles|rain on pavement|rain on the pavement',
+    'rain',
+    'puddles',
+  ),
+  kind('hail|hailstorm|hailstones|sleet', 'rain', 'hail'),
+  kind('breakers|big waves|crashing waves|waves crashing|heavy surf|huge waves', 'ocean', 'breakers'),
+  kind('pebble beach|shingle beach|waves on pebbles|pebbles|shingle', 'ocean', 'pebbles'),
+  kind('lake shore|lakeshore|lapping water|lapping waves|water lapping', 'ocean', 'lake'),
+  kind('whistling wind|howling wind|draughty house|wind whistling|wind howling', 'wind', 'whistling'),
+  kind('wind in the pines|wind in the trees|pine trees|pines|wind through the trees', 'wind', 'pines'),
+  kind('gale|gale force wind|hurricane|blizzard|snowstorm|snow storm|strong winds', 'wind', 'gale'),
+  kind('dry leaves|crunchy leaves', 'leaves', 'dry'),
+  kind('bamboo|bamboo forest|bamboo grove', 'leaves', 'bamboo'),
+  kind('palm trees|palm leaves|palms|palm tree', 'leaves', 'palms'),
+  kind('river|wide river|rapids', 'stream', 'river'),
+  kind('waterfall|cascade|waterfalls|niagara', 'stream', 'waterfall'),
+  kind('fountain|water fountain|water feature', 'stream', 'fountain'),
+  kind('aquarium|fish tank|bubbles|bubbling', 'underwater', 'aquarium'),
+  kind('diver|scuba|scuba diving|scuba diver|diving', 'underwater', 'diver'),
+  kind('deep sea|abyss|ocean floor|deep ocean', 'underwater', 'abyss'),
+  kind('distant thunder|far off thunder', 'thunder', 'distant'),
+  kind('close thunder|thunderclaps|thunderclap|thunder overhead', 'thunder', 'close'),
+  kind('rolling thunder', 'thunder', 'rolling'),
+  kind('bonfire|big fire|roaring fire', 'fire', 'bonfire'),
+  kind('wood stove|stove|log burner|wood burner', 'fire', 'stove'),
+  kind('embers|glowing embers|dying fire', 'fire', 'embers'),
+  kind('blackbird|blackbirds', 'birds', 'blackbird'),
+  kind('doves|dove|pigeons|pigeon|wood pigeon|cooing', 'birds', 'doves'),
+  kind('cuckoo|cuckoos', 'birds', 'cuckoo'),
+  kind('sparrows|sparrow|house sparrows', 'birds', 'sparrows'),
+  kind('woodpecker|woodpeckers', 'birds', 'woodpecker'),
+  kind('tree crickets', 'crickets', 'tree crickets'),
+  kind('katydids|katydid|bush crickets', 'crickets', 'katydids'),
+  kind('restaurant|busy restaurant|clinking glasses|cutlery', 'cafe', 'restaurant'),
+  kind('crowd|crowds|stadium|big crowd|market|marketplace', 'cafe', 'crowd'),
+  kind('whispers|whispering|whisper|hushed voices', 'cafe', 'whispers'),
+  kind('playground|schoolyard|children playing|kids playing', 'cafe', 'playground'),
+  kind('motorway|highway|freeway', 'traffic', 'motorway'),
+  kind('wet road|cars in the rain|traffic in the rain|wet street', 'traffic', 'wet road'),
+  kind('car horn|car horns|honking|city horns|traffic jam|beeping cars', 'traffic', 'horns'),
+  kind('steam train|steam engine|steam locomotive|old train', 'train', 'steam'),
+  kind('subway|underground train|metro|the tube|subway train', 'train', 'underground'),
+  kind('high speed train|bullet train|fast train|shinkansen', 'train', 'high speed'),
+  kind('propeller plane|propeller|biplane|small plane|bush plane', 'cabin', 'propeller'),
+  kind('ceiling fan', 'fan', 'ceiling'),
+  kind('air conditioner|air conditioning|ac unit|ventilation|hvac|aircon', 'fan', 'air conditioner'),
+  kind('hair dryer|hairdryer|blow dryer', 'fan', 'hair dryer'),
+  kind('vacuum|vacuum cleaner|hoover|vacuuming', 'fan', 'vacuum'),
+  kind('refrigerator|fridge|freezer|humming fridge', 'fan', 'fridge'),
+  kind('shellac|78 rpm|gramophone|phonograph|gramophone record', 'vinyl', 'shellac'),
+  kind('tape hiss|cassette|cassette tape|tape noise', 'vinyl', 'tape'),
+  kind('radio static|shortwave|shortwave radio|old radio|radio tuning', 'vinyl', 'radio'),
+  kind('grandfather clock|pendulum clock|pendulum|old clock', 'clock', 'grandfather'),
+  kind('pocket watch|wristwatch|stopwatch', 'clock', 'pocket watch'),
+  kind('metronome|click track', 'clock', 'metronome'),
+  kind('stethoscope', 'heartbeat', 'stethoscope'),
+  kind(
+    "ultrasound|baby heartbeat|baby's heartbeat|fetal heartbeat|foetal heartbeat",
+    'heartbeat',
+    'ultrasound',
+  ),
+  kind('kitten|kittens', 'purr', 'kitten'),
+  kind('big cat|lion|tiger|leopard|panther', 'purr', 'big cat'),
+  kind('crystal bowls|crystal bowl|crystal singing bowls', 'bowls', 'crystal'),
+  kind('gong|gongs|gong bath', 'bowls', 'gong'),
+  kind('tingsha|finger cymbals|tingshas', 'bowls', 'tingsha'),
+  kind('bamboo chimes|bamboo wind chimes|wooden chimes', 'chimes', 'bamboo'),
+  kind('glass chimes|glass wind chimes', 'chimes', 'glass'),
+  kind('sleigh bells|jingle bells|sleigh ride|sleigh', 'chimes', 'sleigh bells'),
+  kind('tawny owl|tawny owls', 'owls', 'tawny'),
+  kind('great horned owl|great horned owls|horned owl', 'owls', 'great horned'),
+  kind('scops owl', 'owls', 'scops'),
+  kind('bullfrogs|bullfrog', 'frogs', 'bullfrogs'),
+  kind('tree frogs|tree frog', 'frogs', 'tree frogs'),
+  kind('spring peepers|peepers', 'frogs', 'peepers'),
+  kind('gull colony|seabird colony', 'gulls', 'colony'),
+  kind('terns|tern', 'gulls', 'terns'),
+  kind('steady cicadas', 'cicadas', 'steady'),
+  kind('evening cicadas', 'cicadas', 'evening'),
+  kind('lone wolf|lonely wolf|one wolf', 'wolves', 'lone'),
+  kind('coyotes|coyote', 'wolves', 'coyotes'),
+  kind('dog|dogs|dog barking|dogs barking|barking|distant dogs', 'wolves', 'dogs'),
+  kind('blue whale|blue whales', 'whales', 'blue'),
+  kind('orcas|orca|killer whale|killer whales', 'whales', 'orcas'),
+  kind('dolphins|dolphin', 'whales', 'dolphins'),
+  kind('drips in a bucket|leaky roof|leaking roof|drip bucket', 'drips', 'bucket'),
+  kind('gutter|dripping gutter|gutters', 'drips', 'gutter'),
+  kind('tumble dryer|dryer|clothes dryer', 'washing machine', 'dryer'),
+  kind('dishwasher', 'washing machine', 'dishwasher'),
+  kind('mechanical keyboard|clicky keyboard', 'typing', 'mechanical'),
+  kind('laptop|laptop keyboard', 'typing', 'laptop'),
+  kind('typewriter|typewriters', 'typing', 'typewriter'),
+  kind(
+    'footsteps in snow|footsteps in the snow|walking in snow|walking in the snow|snowy footsteps|walking through snow',
+    'footsteps',
+    'snow',
+  ),
+  kind('walking on gravel|gravel path|gravel|footsteps on gravel', 'footsteps', 'gravel'),
+  kind(
+    'floorboards|footsteps on floorboards|wooden floor|footsteps on wood|creaky floor',
+    'footsteps',
+    'wood',
+  ),
+  kind('high heels|heels|footsteps on tiles', 'footsteps', 'heels'),
+  kind('footsteps in puddles|splashing in puddles|walking in the rain', 'footsteps', 'puddles'),
+  kind('carillon', 'church bells', 'carillon'),
+  kind('temple bell|temple bells', 'church bells', 'temple'),
+  kind('handbells|hand bells|handbell', 'church bells', 'handbells'),
+  kind('ferry|car ferry', 'ship', 'ferry'),
+  kind('sails|sail', 'ship', 'sails'),
+  kind('rowing|rowing boat|row boat|rowboat|oars', 'ship', 'rowing'),
   // Noise
   { terms: 'white noise|static|noise', meaning: { type: 'noise', color: 'white' } },
   { terms: 'pink noise', meaning: { type: 'noise', color: 'pink' } },
@@ -343,7 +453,7 @@ export const LEXICON: readonly Entry[] = [
     meaning: {
       type: 'place',
       layers: [
-        texture('cabin', 0.6, { density: 0.8, tone: 0.3 }),
+        texture('cabin', 0.6, { variant: 'spaceship' }),
         { kind: 'drone', timbre: 'glass', notes: ['D2', 'A3', 'E4'], level: 0.4, send: 0.6 },
         noise('brown', 0.4),
       ],
@@ -885,7 +995,7 @@ export const LEXICON: readonly Entry[] = [
     meaning: {
       type: 'place',
       layers: [
-        texture('leaves', 0.62, { motion: 0.7 }),
+        texture('leaves', 0.62, { variant: 'dry', motion: 0.7 }),
         texture('wind', 0.4, { tone: 0.35 }),
         texture('footsteps', 0.25, { density: 0.3, tone: 0.3 }),
       ],
@@ -907,7 +1017,7 @@ export const LEXICON: readonly Entry[] = [
     meaning: {
       type: 'place',
       layers: [
-        texture('stream', 0.45, { density: 0.25 }),
+        texture('ocean', 0.5, { variant: 'lake' }),
         texture('leaves', 0.35),
         texture('birds', 0.4, { density: 0.3 }),
       ],
@@ -929,7 +1039,7 @@ export const LEXICON: readonly Entry[] = [
     terms: 'car|inside a car|in the car|in a car|car ride|driving in the rain|van|bus|road noise|on the bus',
     meaning: {
       type: 'place',
-      layers: [texture('cabin', 0.5, { density: 0.35, tone: 0.3 }), texture('traffic', 0.35, { tone: 0.2 })],
+      layers: [texture('cabin', 0.55, { variant: 'car' }), texture('traffic', 0.3, { tone: 0.2 })],
       space: 0.15,
     },
   },
@@ -1006,7 +1116,7 @@ export const LEXICON: readonly Entry[] = [
     meaning: { type: 'noise', color: 'pink' },
   },
   {
-    terms: 'tv static|radio static|television static|fuzz|snow on tv',
+    terms: 'tv static|television static|fuzz|snow on tv',
     meaning: { type: 'noise', color: 'white' },
   },
   {
@@ -1014,12 +1124,12 @@ export const LEXICON: readonly Entry[] = [
     meaning: { type: 'texture', sound: 'rain', tweak: { density: 0.4, tone: 0.55 } },
   },
   {
-    terms: 'record|old record|crackly record|lp|gramophone record',
+    terms: 'record|old record|crackly record|lp',
     meaning: { type: 'texture', sound: 'vinyl' },
   },
   {
     terms:
-      'dog|dogs|dog barking|barking|cow|cows|sheep|horses|horse|chicken|chickens|rooster|pig|goat|goats|duck|ducks|monkey|monkeys|lion|elephant|bees|bee|kids playing|children playing|children|kids|laughter|applause|siren|sirens|helicopter|motorcycle|car horn|gunshot|gunshots|explosion|explosions|fireworks|doorbell|phone ringing|speech|narration|lyrics|rapping|snore|fart|farts',
+      'cow|cows|sheep|horses|horse|chicken|chickens|rooster|pig|goat|goats|duck|ducks|monkey|monkeys|elephant|bees|bee|children|kids|laughter|applause|siren|sirens|helicopter|motorcycle|gunshot|gunshots|explosion|explosions|fireworks|doorbell|phone ringing|speech|narration|lyrics|rapping|snore|fart|farts',
     meaning: { type: 'missing' },
   },
   { terms: 'pomodoro', meaning: { type: 'pomodoro' } },
@@ -1029,6 +1139,23 @@ export const LEXICON: readonly Entry[] = [
 export const PHRASES: ReadonlyMap<string, Meaning> = new Map(
   LEXICON.flatMap(({ terms, meaning }) => terms.split('|').map((term) => [term, meaning] as const)),
 );
+
+/** The kind of a sound that some words ask for: "tin roof", "on a tin roof" and "normal" are all kinds of rain. */
+export function variantNamed(sound: Texture, words: string): string | undefined {
+  const plain = words
+    .trim()
+    .toLowerCase()
+    .replaceAll('’', "'")
+    .replace(/^(?:an?|the|some|its?) /, '');
+  if (/^(?:usual|normal|plain|regular|ordinary|default|original)(?: (?:one|kind|sound))?$/.test(plain))
+    return '';
+  const known = variantsOf(sound).find(({ id, short, label }) =>
+    [id, short, label].some((name) => name && name.toLowerCase().replaceAll('’', "'") === plain),
+  );
+  if (known) return known.id;
+  const meaning = PHRASES.get(plain) ?? PHRASES.get(`${sound} ${plain}`);
+  return meaning?.type === 'texture' && meaning.sound === sound ? meaning.variant : undefined;
+}
 
 export interface Concepts {
   /** Names the meaning itself, so that two terms for one thing are the same. */
@@ -1060,7 +1187,15 @@ function conceptsFor(meaning: Meaning, index: number): Concepts {
   const only = (own: string): Concepts => ({ own, all: new Map([[own, 1]]) });
   switch (meaning.type) {
     case 'texture':
-      return only(`texture:${meaning.sound}`);
+      return meaning.variant
+        ? {
+            own: `texture:${meaning.sound}:${meaning.variant}`,
+            all: new Map([
+              [`texture:${meaning.sound}`, 1],
+              [`texture:${meaning.sound}:${meaning.variant}`, 0.5],
+            ]),
+          }
+        : only(`texture:${meaning.sound}`);
     case 'noise':
       return only(`noise:${meaning.color}`);
     case 'drone':

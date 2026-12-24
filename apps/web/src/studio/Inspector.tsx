@@ -11,10 +11,12 @@ import {
   SCALES,
   type Scene,
   TEXTURE_GROUPS,
+  type TextureLayer,
   TIMBRES,
 } from '@tonestrata/core/scene';
+import { findVariant, variantsOf } from '@tonestrata/core/variants';
 import { cn } from 'cn';
-import { ArrowDown, ArrowUp, Maximize2, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, BookmarkPlus, ClipboardCopy, Copy, Maximize2, Trash2 } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -22,14 +24,29 @@ import { Field, FieldDescription, FieldLabel } from '@/components/ui/field';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Slider } from '@/components/ui/slider';
 import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import type { CodeProblem } from './CodeEditor.tsx';
 import { checkPattern } from './checkPattern.ts';
+import { Fold } from './Fold.tsx';
 import { IconButton, SelectField, SliderField, TextField, ToggleField, ValueInput } from './fields.tsx';
+import { LayerName } from './LayerName.tsx';
 import { removeSound } from './removeSound.ts';
 import { SectionsEditor } from './SectionsEditor.tsx';
+import { copySound } from './soundClipboard.ts';
 import { studio, usePlayer, useStudio } from './store.ts';
 import { escapeInsideFirst } from './suggestions.ts';
-import { BARE_PERCENT, DURATION, EVOLVE, HERTZ, PAN, SPEED, TEMPO, TIMER, type Unit } from './units.ts';
+import {
+  BARE_PERCENT,
+  DURATION,
+  EVOLVE,
+  HERTZ,
+  PAN,
+  percent,
+  SPEED,
+  TEMPO,
+  TIMER,
+  type Unit,
+} from './units.ts';
 
 const names = <T extends string>(values: readonly T[]) =>
   values.map((value) => [value, capitalize(value)] as const);
@@ -58,9 +75,9 @@ export function LayerInspector({ index }: { index: number }) {
           disabled={index === scene.layers.length - 1}
           onClick={() => studio.moveLayer(index, 1)}
         />
-        <Button variant="ghost" onClick={() => studio.addLayers([layer])}>
-          Duplicate
-        </Button>
+        <IconButton icon={Copy} label="Duplicate" onClick={() => studio.duplicateLayer(index)} />
+        <IconButton icon={BookmarkPlus} label="Save to my sounds" onClick={() => studio.keepSound(layer)} />
+        <IconButton icon={ClipboardCopy} label="Copy sound" onClick={() => void copySound(layer)} />
         <IconButton
           icon={Trash2}
           className="ml-auto"
@@ -70,40 +87,65 @@ export function LayerInspector({ index }: { index: number }) {
       </div>
       <SliderField label="Level" value={layer.level} onChange={(level) => edit({ level }, 'level')} />
       <KindFields layer={layer} index={index} edit={edit} />
-      <h3 className="mt-3 font-semibold">Placement</h3>
-      <SliderField
-        label="Left to right"
-        min={-1}
-        max={1}
-        value={layer.pan}
-        unit={PAN}
-        onChange={(pan) => edit({ pan }, 'pan')}
-      />
-      <SliderField label="Reverb" value={layer.send} onChange={(send) => edit({ send }, 'send')} />
-      {scene.drift.mode !== 'off' && (
+      <Fold id="placement" title="Placement" now={`${PAN.format(layer.pan)}, ${percent(layer.send)} reverb`}>
         <SliderField
-          label="Follows drift"
-          value={layer.drift}
-          onChange={(drift) => edit({ drift }, 'drift')}
-          hint="How far the automatic changes move this sound."
+          label="Left to right"
+          min={-1}
+          max={1}
+          value={layer.pan}
+          unit={PAN}
+          onChange={(pan) => edit({ pan }, 'pan')}
         />
-      )}
-      {scene.evolve > 0 && layer.kind !== 'beat' && (
-        <SliderField
-          label="Follows evolve"
-          value={layer.evolve}
-          onChange={(evolve) => edit({ evolve }, 'evolve')}
-          hint="How far this sound changes as the scene evolves."
-        />
-      )}
-      <TextField
-        label="Name"
-        value={layer.name}
-        placeholder={layerLabel({ ...layer, name: '' })}
-        maxLength={60}
-        onChange={(name) => edit({ name }, 'name')}
-      />
+        <SliderField label="Reverb" value={layer.send} onChange={(send) => edit({ send }, 'send')} />
+        {scene.drift.mode !== 'off' && (
+          <SliderField
+            label="Follows drift"
+            value={layer.drift}
+            onChange={(drift) => edit({ drift }, 'drift')}
+            hint="How far the automatic changes move this sound."
+          />
+        )}
+        {scene.evolve > 0 && layer.kind !== 'beat' && (
+          <SliderField
+            label="Follows evolve"
+            value={layer.evolve}
+            onChange={(evolve) => edit({ evolve }, 'evolve')}
+            hint="How far this sound changes as the scene evolves."
+          />
+        )}
+      </Fold>
     </div>
+  );
+}
+
+/** Every kind in view, because hearing the next one is how people choose. */
+function KindChips({ layer, onChange }: { layer: TextureLayer; onChange: (variant: string) => void }) {
+  return (
+    <Field className="gap-2">
+      <span id="kind-label" className="text-sm font-medium">
+        Kind
+      </span>
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        spacing={1}
+        aria-labelledby="kind-label"
+        className="w-full flex-wrap"
+        // Radix takes an empty value as nothing chosen, and the usual kind is saved as one.
+        value={findVariant(layer.sound, layer.variant).id || 'usual'}
+        onValueChange={(next) => next && onChange(next === 'usual' ? '' : next)}
+      >
+        {variantsOf(layer.sound).map(({ id, short }) => (
+          <ToggleGroupItem
+            key={id}
+            value={id || 'usual'}
+            className="flex-none data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+          >
+            {short}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </Field>
   );
 }
 
@@ -143,8 +185,10 @@ function KindFields({
             label="Sound"
             value={layer.sound}
             options={TEXTURE_OPTIONS}
-            onChange={(sound) => edit({ sound })}
+            // Kinds belong to one sound, so another starts from its usual one.
+            onChange={(sound) => edit({ sound, variant: '' })}
           />
+          <KindChips layer={layer} onChange={(variant) => edit({ variant })} />
           <SliderField
             label="Amount"
             value={layer.density}
@@ -244,7 +288,8 @@ function PatternEditor(props: PatternProps) {
           }}
         >
           <DialogHeader>
-            <DialogTitle>Edit pattern</DialogTitle>
+            <DialogTitle className="sr-only">Edit pattern</DialogTitle>
+            <LayerName index={props.index} className="-ml-2 mr-8" />
           </DialogHeader>
           <PatternField {...props} />
         </DialogContent>
@@ -463,133 +508,147 @@ export function SceneInspector() {
       <Button variant="outline" onClick={() => studio.newTake()}>
         New variation
       </Button>
-      <SectionsEditor />
-
-      <h3 className="mt-3 font-semibold">Mix</h3>
-      <SliderField
-        label="Scene level"
-        value={master.level}
-        onChange={(level) => editMaster({ level }, 'level')}
-      />
-      <SliderField
-        label="Room size"
-        value={master.space}
-        onChange={(space) => editMaster({ space }, 'space')}
-      />
-      <SliderField
-        label="Stereo width"
-        max={2}
-        value={master.width}
-        onChange={(width) => editMaster({ width }, 'width')}
-      />
-      <SliderField
-        label="Tape speed"
-        min={0.5}
-        max={2}
-        value={master.speed}
-        unit={SPEED}
-        onChange={(speed) => editMaster({ speed }, 'speed')}
-        hint="Changes pitch and tempo together."
-      />
-
-      <h3 className="mt-3 font-semibold">Music</h3>
-      <SliderField
-        label="Tempo"
-        min={20}
-        max={240}
-        step={1}
-        value={scene.bpm}
-        unit={TEMPO}
-        onChange={(bpm) => studio.editScene({ bpm }, 'bpm')}
-      />
-      <div className="grid grid-cols-[1fr_1.7fr] gap-3">
-        <SelectField
-          label="Key"
-          value={scene.root}
-          options={ROOTS.map((root) => [root, root] as const)}
-          onChange={(root) => studio.editScene({ root })}
-        />
-        <SelectField
-          label="Scale"
-          value={scene.scale}
-          options={names(SCALES)}
-          onChange={(scale) => studio.editScene({ scale })}
-        />
-      </div>
-      <FieldDescription>
-        Used by bowls, chimes and any parts you add. Patterns keep the notes written in them.
-      </FieldDescription>
-
-      <h3 className="mt-3 font-semibold">Drift</h3>
-      <SelectField
-        label="Automatic changes"
-        value={drift.mode}
-        options={DRIFT_NAMES}
-        onChange={(mode) => editDrift({ mode })}
-      />
-      {drift.mode !== 'off' && (
-        <>
-          <SliderField label="Quietest" value={drift.low} onChange={(low) => editDrift({ low }, 'low')} />
+      <div>
+        <Fold
+          id="sections"
+          title="Sections"
+          now={scene.sections.map(({ name }, index) => name || `Section ${index + 1}`).join(', ') || 'None'}
+        >
+          <SectionsEditor />
+        </Fold>
+        <Fold id="mix" title="Mix" now={`${percent(master.level)}, ${percent(master.space)} room`}>
           <SliderField
-            label="Loudest"
+            label="Scene level"
+            value={master.level}
+            onChange={(level) => editMaster({ level }, 'level')}
+          />
+          <SliderField
+            label="Room size"
+            value={master.space}
+            onChange={(space) => editMaster({ space }, 'space')}
+          />
+          <SliderField
+            label="Stereo width"
+            max={2}
+            value={master.width}
+            onChange={(width) => editMaster({ width }, 'width')}
+          />
+          <SliderField
+            label="Tape speed"
             min={0.5}
             max={2}
-            value={drift.high}
-            onChange={(high) => editDrift({ high }, 'high')}
+            value={master.speed}
+            unit={SPEED}
+            onChange={(speed) => editMaster({ speed }, 'speed')}
+            hint="Changes pitch and tempo together."
+          />
+        </Fold>
+        <Fold id="music" title="Music" now={`${TEMPO.format(scene.bpm)}, ${scene.root} ${scene.scale}`}>
+          <SliderField
+            label="Tempo"
+            min={20}
+            max={240}
+            step={1}
+            value={scene.bpm}
+            unit={TEMPO}
+            onChange={(bpm) => studio.editScene({ bpm }, 'bpm')}
+          />
+          <div className="grid grid-cols-[1fr_1.7fr] gap-3">
+            <SelectField
+              label="Key"
+              value={scene.root}
+              options={ROOTS.map((root) => [root, root] as const)}
+              onChange={(root) => studio.editScene({ root })}
+            />
+            <SelectField
+              label="Scale"
+              value={scene.scale}
+              options={names(SCALES)}
+              onChange={(scale) => studio.editScene({ scale })}
+            />
+          </div>
+          <FieldDescription>
+            Used by bowls, chimes and any parts you add. Patterns keep the notes written in them.
+          </FieldDescription>
+        </Fold>
+        <Fold id="drift" title="Drift" now={DRIFT_NAMES.find(([mode]) => mode === drift.mode)?.[1]}>
+          <SelectField
+            label="Automatic changes"
+            value={drift.mode}
+            options={DRIFT_NAMES}
+            onChange={(mode) => editDrift({ mode })}
+          />
+          {drift.mode !== 'off' && (
+            <>
+              <SliderField label="Quietest" value={drift.low} onChange={(low) => editDrift({ low }, 'low')} />
+              <SliderField
+                label="Loudest"
+                min={0.5}
+                max={2}
+                value={drift.high}
+                onChange={(high) => editDrift({ high }, 'high')}
+              />
+              <SliderField
+                label="Time per change"
+                min={2}
+                max={600}
+                step={2}
+                value={drift.period}
+                unit={DURATION}
+                onChange={(period) => editDrift({ period }, 'period')}
+              />
+            </>
+          )}
+        </Fold>
+        <Fold
+          id="session"
+          title="Session"
+          now={
+            session.minutes > 0 ? `Stops after ${TIMER.format(session.minutes)}` : 'Plays until you stop it'
+          }
+        >
+          <SliderField
+            label="Stop after"
+            max={240}
+            step={5}
+            value={session.minutes}
+            unit={TIMER}
+            limit={1440}
+            onChange={(minutes) => studio.setTimer(minutes)}
           />
           <SliderField
-            label="Time per change"
-            min={2}
-            max={600}
-            step={2}
-            value={drift.period}
+            label="Fade in"
+            max={60}
+            step={1}
+            value={session.fadeIn}
+            limit={600}
             unit={DURATION}
-            onChange={(period) => editDrift({ period }, 'period')}
+            onChange={(fadeIn) => editSession({ fadeIn }, 'fadeIn')}
           />
-        </>
-      )}
-
-      <h3 className="mt-3 font-semibold">Session</h3>
-      <SliderField
-        label="Stop after"
-        max={240}
-        step={5}
-        value={session.minutes}
-        unit={TIMER}
-        limit={1440}
-        onChange={(minutes) => studio.setTimer(minutes)}
-      />
-      <SliderField
-        label="Fade in"
-        max={60}
-        step={1}
-        value={session.fadeIn}
-        limit={600}
-        unit={DURATION}
-        onChange={(fadeIn) => editSession({ fadeIn }, 'fadeIn')}
-      />
-      {session.minutes > 0 && (
-        <SliderField
-          label="Fade out"
-          max={600}
-          step={5}
-          value={session.fadeOut}
-          limit={1800}
-          unit={DURATION}
-          onChange={(fadeOut) => editSession({ fadeOut }, 'fadeOut')}
-        />
-      )}
-      <TextField
-        label="Bell, in minutes"
-        value={bell}
-        placeholder="Off"
-        error={bell && !BELL_PATTERN.test(bell) ? 'Use 10, 5~15 or 25+5.' : undefined}
-        hint="10 rings every ten, 5~15 at random gaps, 25+5 alternates."
-        onChange={(value) => {
-          setBell(value);
-          if (!value || BELL_PATTERN.test(value)) editSession({ bell: value }, 'bell');
-        }}
-      />
+          {session.minutes > 0 && (
+            <SliderField
+              label="Fade out"
+              max={600}
+              step={5}
+              value={session.fadeOut}
+              limit={1800}
+              unit={DURATION}
+              onChange={(fadeOut) => editSession({ fadeOut }, 'fadeOut')}
+            />
+          )}
+          <TextField
+            label="Bell, in minutes"
+            value={bell}
+            placeholder="Off"
+            error={bell && !BELL_PATTERN.test(bell) ? 'Use 10, 5~15 or 25+5.' : undefined}
+            hint="10 rings every ten, 5~15 at random gaps, 25+5 alternates."
+            onChange={(value) => {
+              setBell(value);
+              if (!value || BELL_PATTERN.test(value)) editSession({ bell: value }, 'bell');
+            }}
+          />
+        </Fold>
+      </div>
     </div>
   );
 }

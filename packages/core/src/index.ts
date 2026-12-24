@@ -10,3 +10,4 @@ export * from './render.ts';
 export * from './scene.ts';
 export * from './search.ts';
 export * from './share.ts';
+export * from './variants.ts';

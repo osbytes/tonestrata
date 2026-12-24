@@ -426,7 +426,7 @@ export function isGenre(name: string): name is GenreName {
   return Object.hasOwn(GENRES, name);
 }
 
-function strudelScale(root: Root, scale: Scale): string {
+export function strudelScale(root: Root, scale: Scale): string {
   return `${PITCH_NAMES[rootToPitchClass(root)]}:${scale.replace(/ /g, ':')}`;
 }
 

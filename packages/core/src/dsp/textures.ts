@@ -1,5 +1,7 @@
 import type { Scene, Texture, TextureLayer } from '../scene.ts';
+import { findVariant } from '../variants.ts';
 import { Cicadas, Frogs, Gulls, Owls, Whales, Wolves } from './animals.ts';
+import { kindModel, type Model } from './kinds/index.ts';
 import { ChurchBells, Drips, Footsteps, Ship, Typing, WashingMachine } from './places.ts';
 import {
   BLOCK,
@@ -917,15 +919,7 @@ const MODELS = {
   footsteps: Footsteps,
   'church bells': ChurchBells,
   ship: Ship,
-} satisfies Record<
-  Texture,
-  new (
-    rate: number,
-    seed: number,
-    layer: TextureLayer,
-    scene: Scene,
-  ) => TextureModel
->;
+} satisfies Record<Texture, Model>;
 
 export type TextureSource = TextureModel;
 
@@ -935,5 +929,6 @@ export function createTexture(
   layer: TextureLayer,
   scene: Scene,
 ): TextureSource {
-  return new MODELS[layer.sound](sampleRate, seed, layer, scene);
+  const Model = findVariant(layer.sound, layer.variant).id ? kindModel(layer) : MODELS[layer.sound];
+  return new Model(sampleRate, seed, layer, scene);
 }

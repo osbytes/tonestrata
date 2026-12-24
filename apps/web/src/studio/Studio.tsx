@@ -18,12 +18,14 @@ import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
+import { Arrival } from './Arrival.tsx';
 import { readServer, type ServerInfo } from './ai.ts';
 import { Conversation } from './Conversation.tsx';
 import { IconButton } from './fields.tsx';
 import { insideDiscord, insideTelegram, startInDiscord, startInTelegram } from './hosts.ts';
 import { ImportDialog, openImported } from './ImportDialog.tsx';
 import { LayerInspector, SceneInspector } from './Inspector.tsx';
+import { LayerName } from './LayerName.tsx';
 import { Library } from './Library.tsx';
 import { LiveView } from './LiveView.tsx';
 import { Mixer } from './Mixer.tsx';
@@ -33,6 +35,7 @@ import { addPictureFile, isPictureFile } from './picture.ts';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { ShareDialog } from './ShareDialog.tsx';
 import { ShortcutsDialog } from './Shortcuts.tsx';
+import { useSoundClipboard } from './soundClipboard.ts';
 import { carriesSounds } from './soundDrag.ts';
 import { type Notice, studio, usePlayer, useStudio } from './store.ts';
 import { escapeInsideFirst } from './suggestions.ts';
@@ -54,7 +57,7 @@ const watchWide = (listener: () => void) => {
 };
 
 export function Studio() {
-  const { scene, selected, notice, past, future, view } = useStudio();
+  const { scene, selected, opening, notice, past, future, view } = useStudio();
   const isWide = useSyncExternalStore(watchWide, () => wide.matches);
   const [open, show] = useState<Open>();
   const setOpen = useCallback((next: Open) => {
@@ -80,6 +83,7 @@ export function Studio() {
     useCallback(() => setOpen('commands'), [setOpen]),
   );
   useFileDrop();
+  useSoundClipboard();
   useNotices(notice);
   useEffect(() => {
     void readServer().then((info) => {
@@ -147,6 +151,7 @@ export function Studio() {
       <main className="flex min-h-0 flex-col">
         <ScrollArea className="flex-1">
           <div className="flex flex-1 flex-col gap-3 px-3 pt-1 pb-3">
+            <Arrival />
             {view === 'picture' ? (
               <PictureView onEdit={() => setOpen('picture')} />
             ) : (
@@ -197,7 +202,12 @@ export function Studio() {
       {isWide && (
         <aside aria-label="Details" className="flex min-h-0 flex-col pt-1">
           <div className="flex min-h-12 px-4 items-center justify-between">
-            <h2 className="text-xl font-semibold">{layer ? layerLabel(layer) : 'Scene'}</h2>
+            <h2 className={cn('text-xl font-semibold', layer && 'sr-only')}>
+              {layer ? layerLabel(layer) : 'Scene'}
+            </h2>
+            {layer && selected !== undefined && (
+              <LayerName key={opening} index={selected} className="-ml-2" />
+            )}
             {layer && (
               <IconButton icon={X} label="Back to scene settings" onClick={() => studio.select(undefined)} />
             )}
@@ -212,6 +222,9 @@ export function Studio() {
 
       <BottomSheet
         title={layer ? layerLabel(layer) : 'Sound'}
+        heading={
+          selected !== undefined && <LayerName key={opening} index={selected} className="-ml-2 mr-8" />
+        }
         open={!isWide && layer !== undefined && !open}
         onClose={() => studio.select(undefined)}
       >
@@ -273,6 +286,7 @@ function BottomSheet({
   open,
   onClose,
   fill,
+  heading,
   children,
 }: {
   title: string;
@@ -280,6 +294,8 @@ function BottomSheet({
   onClose: () => void;
   /** For content that scrolls by itself: gives it the full height. */
   fill?: boolean;
+  /** Shown in place of the title. */
+  heading?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -288,10 +304,16 @@ function BottomSheet({
         side="bottom"
         aria-describedby={undefined}
         onEscapeKeyDown={escapeInsideFirst}
-        className={cn('gap-2 rounded-t-2xl', fill ? 'h-[92dvh]' : 'max-h-[78dvh]')}
+        onOpenAutoFocus={(event) => {
+          // The first field is the name, and focusing that would bring up a phone's keyboard.
+          event.preventDefault();
+          (event.currentTarget as HTMLElement).focus();
+        }}
+        className={cn('gap-2 outline-none rounded-t-2xl', fill ? 'h-[92dvh]' : 'max-h-[78dvh]')}
       >
         <SheetHeader className="pb-0">
-          <SheetTitle className="text-xl">{title}</SheetTitle>
+          <SheetTitle className={heading ? 'sr-only' : 'text-xl'}>{title}</SheetTitle>
+          {heading}
         </SheetHeader>
         {fill ? (
           <div className="flex min-h-0 flex-1 flex-col pt-2 pl-4">{children}</div>

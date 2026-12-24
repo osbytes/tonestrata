@@ -15,9 +15,9 @@ const said = (text: string, scene = start) => {
 
 describe('talking about the open scene', () => {
   it.each([
-    ['bring the rain closer', 'Rain', 1],
-    ['Can you move the thunder further away?', 'Thunder', -1],
-    ['push the rain into the background', 'Rain', -1],
+    ['bring the rain closer', 'Rain on a tin roof', 1],
+    ['Can you move the thunder further away?', 'Distant thunder', -1],
+    ['push the rain into the background', 'Rain on a tin roof', -1],
   ])('%s', (text, name, way) => {
     const { scene, mode } = compose(text, start);
     expect(mode).toBe('edit');
@@ -28,13 +28,13 @@ describe('talking about the open scene', () => {
   });
 
   it('sets levels and places by name', () => {
-    expect(layerOf(compose('rain at 30%', start).scene, 'Rain').level).toBe(0.3);
+    expect(layerOf(compose('rain at 30%', start).scene, 'Rain on a tin roof').level).toBe(0.3);
     expect(layerOf(compose('bring the piano to the left', start).scene, 'Melody').pan).toBeLessThan(0);
   });
 
   it('plays one sound on its own without losing the others', () => {
     const { scene } = compose('only the rain', start);
-    expect(scene.layers.filter((layer) => !layer.mute).map(layerLabel)).toEqual(['Rain']);
+    expect(scene.layers.filter((layer) => !layer.mute).map(layerLabel)).toEqual(['Rain on a tin roof']);
     expect(scene.layers).toHaveLength(start.layers.length);
   });
 

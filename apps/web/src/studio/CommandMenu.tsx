@@ -4,9 +4,12 @@ import { PRESETS } from '@tonestrata/core/presets';
 import { type Layer, layerLabel, type Scene } from '@tonestrata/core/scene';
 import { aboutLayer, type Searchable, search, searchableScene } from '@tonestrata/core/search';
 import { decodeScene } from '@tonestrata/core/share';
+import { findVariant, variantsOf } from '@tonestrata/core/variants';
 import {
   AudioLines,
   Bookmark,
+  BookmarkPlus,
+  ClipboardCopy,
   CodeXml,
   Cog,
   Dices,
@@ -21,6 +24,7 @@ import {
   MessageCircle,
   MoonStar,
   Pause,
+  Pencil,
   Play,
   Plus,
   Redo2,
@@ -50,10 +54,11 @@ import {
 import { DialogTitle } from '@/components/ui/dialog';
 import { type ServerInfo, useAi, voiceSettings } from './ai.ts';
 import { say } from './conversation.ts';
-import { SOUND_GROUPS, writePattern } from './Library.tsx';
+import { PARTS_GROUP, partsForScene, readKept, SOUND_GROUPS, writePattern } from './Library.tsx';
 import { startLive } from './live.ts';
 import { removeSound } from './removeSound.ts';
 import type { Panel } from './Studio.tsx';
+import { copySound } from './soundClipboard.ts';
 import { studio, usePlayer, useStudio } from './store.ts';
 import { shuffleScene, TIMERS } from './Transport.tsx';
 
@@ -91,7 +96,7 @@ export function CommandMenu({
 }) {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState<Page>();
-  const { scene, past, future, saved, solo, volume, view } = useStudio();
+  const { scene, past, future, saved, savedSounds, solo, volume, view } = useStudio();
   const { status } = usePlayer();
   const ai = useAi();
   const canTalk = voiceSettings(ai) !== undefined;
@@ -220,6 +225,7 @@ export function CommandMenu({
         : []),
       {
         value: 'save',
+        keys: 'Ctrl S',
         label: 'Save in this browser',
         also: 'bookmark favourite favorite keep store',
         group: 'Scene',
@@ -368,10 +374,35 @@ export function CommandMenu({
     ];
   }, [saved]);
 
+  const sounds = useMemo(
+    (): Action[] => [
+      ...readKept(savedSounds).map(({ payload, layer }) => ({
+        value: `kept-${payload}`,
+        label: layerLabel(layer),
+        hint: 'Add',
+        group: 'My sounds',
+        about: aboutLayer(layer),
+        icon: swatch(layer),
+        run: () => studio.addLayers([layer]),
+      })),
+      ...SOUNDS,
+      ...partsForScene(scene).map(({ name, layer }) => ({
+        value: `part-${name}`,
+        label: name,
+        hint: `Add, in ${scene.root} ${scene.scale}`,
+        group: PARTS_GROUP,
+        about: aboutLayer(layer),
+        icon: swatch(layer),
+        run: () => studio.addLayers([layer]),
+      })),
+    ],
+    [savedSounds, scene],
+  );
+
   const actions = useMemo((): Action[] => {
     if (page === undefined) return main;
     if (page === 'scenes') return scenes;
-    if (page === 'sounds') return [WRITE_PATTERN, ...SOUNDS];
+    if (page === 'sounds') return [WRITE_PATTERN, ...sounds];
     if (page === 'timer')
       return TIMERS.map((minutes) => ({
         value: `timer-${minutes}`,
@@ -387,15 +418,15 @@ export function CommandMenu({
       }));
     const layer = scene.layers[page];
     return layer ? layerActions(layer, page, solo.includes(page)) : [];
-  }, [page, main, scenes, scene.layers, solo]);
+  }, [page, main, scenes, sounds, scene.layers, solo]);
 
   const typed = query.trim();
   // From the first page, a search reaches into the scenes and sounds as well.
   const found = useMemo(() => {
     if (!typed) return actions;
-    const everything = page === undefined ? [...actions, ...SOUNDS, ...scenes] : actions;
+    const everything = page === undefined ? [...actions, ...sounds, ...scenes] : actions;
     return search(everything, typed).slice(0, RESULTS);
-  }, [typed, actions, page, scenes]);
+  }, [typed, actions, page, scenes, sounds]);
   const groups = typed ? [undefined] : [...new Set(found.map((action) => action.group))];
 
   const choose = (action: Action) => {
@@ -497,8 +528,8 @@ export function CommandMenu({
 
 const WRITE_PATTERN: Action = {
   value: 'write-pattern',
-  label: 'Write a Strudel pattern',
-  hint: 'Your own code',
+  label: 'Write a pattern',
+  hint: 'Your own Strudel code',
   also: 'editor program script',
   group: 'Create',
   icon: icon(CodeXml),
@@ -523,6 +554,15 @@ function layerActions(layer: Layer, index: number, soloed: boolean): Action[] {
   return [
     { value: 'edit', label: 'Edit', group, icon: icon(SlidersHorizontal), run: () => studio.select(index) },
     {
+      value: 'rename',
+      label: 'Rename',
+      also: 'name title call',
+      group,
+      icon: icon(Pencil),
+      keys: 'F2',
+      run: () => studio.renameLayer(index),
+    },
+    {
       value: 'solo',
       label: soloed ? 'Stop solo' : 'Solo',
       group,
@@ -543,7 +583,24 @@ function layerActions(layer: Layer, index: number, soloed: boolean): Action[] {
       also: 'copy',
       group,
       icon: icon(Plus),
-      run: () => studio.addLayers([layer]),
+      run: () => studio.duplicateLayer(index),
+    },
+    {
+      value: 'keep',
+      label: 'Save to my sounds',
+      also: 'bookmark keep favourite favorite',
+      group,
+      icon: icon(BookmarkPlus),
+      run: () => studio.keepSound(layer),
+    },
+    {
+      value: 'copy-sound',
+      label: 'Copy sound',
+      also: 'share link clipboard',
+      group,
+      icon: icon(ClipboardCopy),
+      keys: 'Ctrl C',
+      run: () => void copySound(layer),
     },
     ...(index > 0
       ? [{ value: 'up', label: 'Move up', group, icon: icon(Layers), run: () => studio.moveLayer(index, -1) }]
@@ -567,6 +624,17 @@ function layerActions(layer: Layer, index: number, soloed: boolean): Action[] {
       icon: icon(Trash2),
       run: () => removeSound(index),
     },
+    ...(layer.kind === 'texture'
+      ? variantsOf(layer.sound).map(({ id, short }) => ({
+          value: `kind-${id}`,
+          label: short,
+          hint: id === findVariant(layer.sound, layer.variant).id ? 'Now' : undefined,
+          also: 'kind variant',
+          group: 'Kind',
+          icon: swatch(layer),
+          run: () => studio.editLayer(index, { variant: id }),
+        }))
+      : []),
     ...[1, 0.75, 0.5, 0.25, 0.1].map((level) => ({
       value: `level-${level}`,
       label: `${level * 100}%`,

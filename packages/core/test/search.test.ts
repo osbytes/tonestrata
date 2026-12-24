@@ -85,7 +85,7 @@ describe('searching the scenes', () => {
 
   it('finds nothing for nonsense, or for a sound there is not', () => {
     expect(titles('qqqqzz')).toEqual([]);
-    expect(titles('dog barking')).toEqual([]);
+    expect(titles('rooster')).toEqual([]);
   });
 });
 

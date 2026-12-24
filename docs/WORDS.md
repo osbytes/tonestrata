@@ -10,6 +10,8 @@ they do not know a name for something. When it cannot do a thing, it says so.
 | Something for a moment   | "I can't sleep", "exam tomorrow", "my neighbours are loud", "dinner party", "workout music"          |
 | A place, season or story | "inside a car while it rains", "rainy day in Paris", "haunted house", "like Minecraft"               |
 | To say what bothers you  | "too boomy", "it's harsh", "too echoey", "it's boring", "too much going on", "I can't hear the rain" |
+| Another kind of a sound  | "rain on a tent", "steam train", "change the rain to a tin roof"                                     |
+| To name something        | "rename the pattern to Moon bells", "call this Tea on the porch"                                     |
 | To point at a sound      | "the thumpy thing is too loud", "less of the tapping"                                                |
 | A different feeling      | "happier", "scarier", "sleepier", "make it sound like an old radio", "like it's next door"           |
 | No idea                  | "surprise me", "add something", "make it better"                                                     |
