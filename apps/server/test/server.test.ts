@@ -213,6 +213,7 @@ describe('MCP', () => {
       'find_pictures',
       'import_scene',
       'list_presets',
+      'list_sounds',
       'read_scene',
       'set_picture',
       'write_scene',

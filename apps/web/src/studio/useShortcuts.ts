@@ -30,15 +30,22 @@ export function useShortcuts(onHelp: () => void, onCommands: () => void): void {
         return;
       const { scene, selected, volume, letterKeys, view } = studio.getState();
       const key = event.key.toLowerCase();
+      const focused = target?.getAttribute('data-sound');
+      const active = focused ? Number(focused) : selected;
       if (event.ctrlKey || event.metaKey) {
         if (key === 'z') event.shiftKey ? studio.redo() : studio.undo();
         else if (key === 'y') studio.redo();
+        else if (key === 's') studio.saveScene();
+        else if (key === 'd' && active !== undefined) studio.duplicateLayer(active);
         else return;
         event.preventDefault();
         return;
       }
       const layer = selected === undefined ? undefined : scene.layers[selected];
-      if (event.key === ' ') {
+      if (event.key === 'F2') {
+        if (active === undefined) return;
+        studio.renameLayer(active);
+      } else if (event.key === ' ') {
         // Space on a focused button should press that button.
         if (target?.closest('button, a')) return;
         void studio.player.toggle();

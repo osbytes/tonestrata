@@ -1,4 +1,5 @@
 import { type Layer, layerLabel, type Scene } from '../scene.ts';
+import { findVariant } from '../variants.ts';
 
 export interface Change {
   kind: 'added' | 'removed' | 'changed';
@@ -16,9 +17,15 @@ const side = (pan: number) =>
 
 /** Two layers with the same key are the same sound in two versions of a scene. */
 function keyOf(layer: Layer): string {
-  if (layer.kind === 'texture') return `texture ${layer.sound}`;
+  if (layer.kind === 'texture') return `texture ${layer.sound} ${layer.variant}`;
   if (layer.kind === 'noise') return `noise ${layer.color}`;
   return layer.kind === 'pattern' ? `pattern ${layer.name.toLowerCase()}` : layer.kind;
+}
+
+/** Another kind of the same sound, or the same part under another name. */
+function isSameChanged(one: Layer, other: Layer): boolean {
+  if (one.kind === 'texture') return other.kind === 'texture' && one.sound === other.sound;
+  return one.kind === 'pattern' && other.kind === 'pattern' && one.code === other.code;
 }
 
 /** What is different between two versions of a scene, in words, most noticeable first. */
@@ -29,8 +36,14 @@ export function changesBetween(before: Scene, after: Scene): Change[] {
   };
   const left = [...before.layers];
   const kept: [Layer, Layer][] = [];
+  const fresh: Layer[] = [];
   for (const layer of after.layers) {
     const at = left.findIndex((other) => keyOf(other) === keyOf(layer));
+    if (at < 0) fresh.push(layer);
+    else kept.push([left.splice(at, 1)[0]!, layer]);
+  }
+  for (const layer of fresh) {
+    const at = left.findIndex((other) => isSameChanged(other, layer));
     if (at < 0) changes.push({ kind: 'added', what: layerLabel(layer), how: '' });
     else kept.push([left.splice(at, 1)[0]!, layer]);
   }
@@ -39,6 +52,7 @@ export function changesBetween(before: Scene, after: Scene): Change[] {
     const how = howLayerChanged(from, to);
     if (how) changes.push({ kind: 'changed', what: layerLabel(to), how });
   }
+  setting('Title', before.title, after.title);
   setting('Tempo', `${before.bpm}`, `${after.bpm} BPM`.replace(before.bpm === after.bpm ? ' BPM' : '', ''));
   setting('Key', `${before.root} ${before.scale}`, `${after.root} ${after.scale}`);
   setting('Volume', percent(before.master.level), percent(after.master.level));
@@ -91,6 +105,9 @@ function howToneChanged(before: readonly number[], after: readonly number[]): st
 function howLayerChanged(from: Layer, to: Layer): string {
   if (from.mute !== to.mute) return to.mute ? 'muted' : 'unmuted';
   const parts: string[] = [];
+  const variant = from.kind === 'texture' && to.kind === 'texture' && from.variant !== to.variant;
+  if (from.name !== to.name || (variant && !from.name)) parts.push(`was ${layerLabel(from)}`);
+  else if (variant) parts.push(`now ${findVariant(to.sound, to.variant).short.toLowerCase()}`);
   if (from.level !== to.level) parts.push(`${percent(from.level)} → ${percent(to.level)}`);
   if (from.pan !== to.pan) parts.push(side(to.pan));
   const compare = (name: 'tone' | 'density' | 'motion', more: string, less: string) => {

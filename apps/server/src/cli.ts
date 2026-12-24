@@ -17,7 +17,8 @@ const { EXPORTS, LOCAL_TIME_LIMIT_MS, LONGEST_LOCAL_EXPORT, readScene, requireUn
 const { linksFor, SNIPPETS, snippetFor } = await import('@tonestrata/core/exporters/index');
 const { pictureSearch } = await import('@tonestrata/core/find-pictures');
 const { withoutPicture, withPicture } = await import('@tonestrata/core/picture');
-const { PICTURE_KINDS } = await import('@tonestrata/core/scene');
+const { PICTURE_KINDS, TEXTURE_GROUPS } = await import('@tonestrata/core/scene');
+const { soundsInWords } = await import('@tonestrata/core/variants');
 const { CATEGORIES, PRESETS } = await import('@tonestrata/core/presets');
 const { searchPresets } = await import('@tonestrata/core/search');
 type Scene = import('@tonestrata/core/scene').Scene;
@@ -85,7 +86,7 @@ async function save(
 program
   .command('compose <description...>')
   .description('make a scene from words, and print its link')
-  .option('--from <scene>', 'change this scene: a link or preset id')
+  .option('--from <scene>', 'change this scene, such as "rename the melody to Bells": a link or preset id')
   .option('--model', 'use the model set in TONESTRATA_MODEL_PROVIDER')
   .option('--save', 'also save it as a file')
   .addOption(formatOption())
@@ -202,6 +203,14 @@ program
     if (found.length === 0) throw new Error('No preset matches.');
     for (const { id, category, scene } of found)
       console.log(`${id.padEnd(26)} ${category.padEnd(15)} ${scene.description}`);
+  });
+
+program
+  .command('sounds')
+  .description('list the sounds and the kinds each comes in, all of which compose understands')
+  .action(() => {
+    for (const [group, sounds] of Object.entries(TEXTURE_GROUPS))
+      console.log([group, ...soundsInWords(sounds).map((line) => `  ${line}`)].join('\n'));
   });
 
 program

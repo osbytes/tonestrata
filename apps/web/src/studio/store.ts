@@ -1,5 +1,5 @@
 import { findPreset } from '@tonestrata/core/presets';
-import type { Layer, Scene } from '@tonestrata/core/scene';
+import { type Layer, layerLabel, Scene } from '@tonestrata/core/scene';
 import { decodeScene, encodeScene, MAX_PAYLOAD_CHARS, ShareError } from '@tonestrata/core/share';
 import { useSyncExternalStore } from 'react';
 import * as z from 'zod';
@@ -8,6 +8,7 @@ import { load, save } from './storage.ts';
 
 const LAST_KEY = 'tonestrata.last';
 const SAVED_KEY = 'tonestrata.saved';
+const SOUNDS_KEY = 'tonestrata.savedSounds';
 const LETTER_KEYS_KEY = 'tonestrata.letterKeys';
 const VOLUME_KEY = 'tonestrata.volume';
 const CALIBRATION_KEY = 'tonestrata.calibration';
@@ -33,6 +34,10 @@ interface StudioState {
   volume: number;
   calibration: number[];
   saved: string[];
+  /** Single sounds people kept, each a scene of one, so they use the same versioned format too. */
+  savedSounds: string[];
+  /** The scene came by a link and nobody has touched it yet. */
+  guest: boolean;
   notice: Notice | undefined;
   /** Goes up when another scene arrives, so notes about the one before can go. */
   arrival: number;
@@ -57,16 +62,19 @@ class Studio {
   readonly player: ScenePlayer;
 
   constructor() {
-    const { scene, notice } = initialScene();
+    const { scene, notice, before, guest = false } = initialScene();
     this.state = {
       scene,
-      past: [],
+      // One step back from a scene that came by a link is the scene there was.
+      past: before ? [before] : [],
       future: [],
       selected: undefined,
       solo: [],
       volume: load(VOLUME_KEY, z.coerce.number().min(0).max(1), 0.8),
       calibration: load(CALIBRATION_KEY, z.array(z.number()).length(10), FLAT),
       saved: load(SAVED_KEY, Saved, []),
+      savedSounds: load(SOUNDS_KEY, Saved, []),
+      guest,
       notice: notice ? { id: 0, text: notice } : undefined,
       arrival: 0,
       opening: 0,
@@ -79,6 +87,7 @@ class Studio {
     // Another tab saved or deleted a scene.
     addEventListener('storage', (event) => {
       if (event.key === SAVED_KEY) this.set({ saved: load(SAVED_KEY, Saved, []) });
+      if (event.key === SOUNDS_KEY) this.set({ savedSounds: load(SOUNDS_KEY, Saved, []) });
     });
   }
 
@@ -143,6 +152,26 @@ class Studio {
     this.set({ selected: at + fitting.length - 1, opening: this.state.opening + 1 });
     if (added.length > room) this.notify(`Added ${room} of ${added.length} sounds. A scene holds 16.`, true);
     else if (from) this.notify(`Added the sounds of ${from}`, true);
+  }
+
+  /** A copy of a part gets a number, because two parts of one name evolve as one. */
+  duplicateLayer(index: number): void {
+    const { layers } = this.state.scene;
+    const layer = layers[index];
+    if (!layer) return;
+    const name = layer.name && freeName(layer.name.replace(/ \d+$/, ''), layers);
+    this.addLayers([{ ...layer, name }], undefined, index + 1);
+  }
+
+  /** Opens a sound with its name ready to type over. */
+  renameLayer(index: number): void {
+    this.select(index);
+    // The name is on the page only once the sound is open, in the panel or in a sheet that takes the focus first.
+    setTimeout(() => {
+      const field = document.querySelector<HTMLInputElement>('[data-layer-name]');
+      field?.focus();
+      field?.select();
+    }, 80);
   }
 
   removeLayer(index: number): void {
@@ -241,6 +270,31 @@ class Studio {
     this.notify('Saved in this browser');
   }
 
+  keepSound(layer: Layer): void {
+    const payload = encodeScene(sceneOfSound(layer, this.state.scene));
+    const savedSounds = [payload, ...load(SOUNDS_KEY, Saved, []).filter((item) => item !== payload)];
+    if (payload.length > MAX_PAYLOAD_CHARS || !save(SOUNDS_KEY, savedSounds)) {
+      this.notify('This browser refused to save. Copy the sound instead.');
+      return;
+    }
+    this.set({ savedSounds });
+    this.notify(`${layerLabel(layer)} is now with your saved sounds`);
+  }
+
+  removeKeptSound(payload: string): void {
+    const before = load(SOUNDS_KEY, Saved, []);
+    const put = (savedSounds: string[]) => {
+      save(SOUNDS_KEY, savedSounds);
+      this.set({ savedSounds });
+    };
+    put(before.filter((item) => item !== payload));
+    this.notify('Deleted from this browser', () => put(before));
+  }
+
+  welcome(): void {
+    if (this.state.guest) this.set({ guest: false });
+  }
+
   removeSaved(payload: string): void {
     // Read again: another tab may have saved since.
     const before = load(SAVED_KEY, Saved, []);
@@ -266,7 +320,11 @@ class Studio {
     const { selected, solo } = this.state;
     // Solo is kept by position, which undoing an added or removed sound would shift.
     if (count !== this.state.scene.layers.length && solo.length > 0) this.setSolo([]);
-    this.set({ ...change, selected: selected !== undefined && selected < count ? selected : undefined });
+    this.set({
+      ...change,
+      guest: false,
+      selected: selected !== undefined && selected < count ? selected : undefined,
+    });
     this.player.setScene(change.scene);
     // Safari allows about 100 address changes in 30 seconds, so a drag waits until it settles.
     clearTimeout(this.hashTimer);
@@ -305,6 +363,25 @@ class Studio {
   }
 }
 
+/** A name no other sound has: "Pattern", then "Pattern 2". */
+export function freeName(name: string, layers: readonly Layer[]): string {
+  const taken = new Set(layers.map(layerLabel));
+  let free = name;
+  for (let count = 2; taken.has(free); count++) free = `${name.slice(0, 56)} ${count}`;
+  return free;
+}
+
+/** One sound as a scene of its own, in the key and tempo it was written for. */
+export function sceneOfSound(layer: Layer, { root, scale, bpm }: Pick<Scene, 'root' | 'scale' | 'bpm'>) {
+  return Scene.parse({
+    title: layerLabel(layer),
+    root,
+    scale,
+    bpm,
+    layers: [{ ...layer, mute: false, rests: [] }],
+  });
+}
+
 export function sceneFromHash(hash: string): Scene | undefined {
   const values = new URLSearchParams(hash.replace(/^#/, ''));
   const payload = values.get('s');
@@ -319,22 +396,39 @@ function sceneOfPreset(id: string): Scene {
   return preset.scene;
 }
 
-function initialScene(): { scene: Scene; notice?: string } {
+interface Start {
+  scene: Scene;
+  notice?: string;
+  /** What was open here before a link brought another scene. */
+  before?: Scene;
+  guest?: boolean;
+}
+
+function initialScene(): Start {
   const first = findPreset('winter-cabin')!.scene;
   let notice: string | undefined;
   try {
     const linked = sceneFromHash(location.hash) ?? sceneFromPath() ?? sceneFromLauncher();
-    if (linked) return { scene: linked };
+    if (linked) {
+      const last = lastScene();
+      // Reloading the page is not another visit.
+      const same = last && encodeScene(last) === encodeScene(linked);
+      return same ? { scene: linked } : { scene: linked, before: last, guest: true };
+    }
   } catch (error) {
     notice = error instanceof ShareError ? error.message : 'This link could not be opened.';
   }
+  return { scene: lastScene() ?? first, notice };
+}
+
+function lastScene(): Scene | undefined {
   try {
     const last = load(LAST_KEY, z.string(), '');
-    if (last) return { scene: decodeScene(last), notice };
+    return last ? decodeScene(last) : undefined;
   } catch {
     // A scene saved by a newer version cannot be read; start fresh.
+    return undefined;
   }
-  return { scene: first, notice };
 }
 
 function sceneFromPath(): Scene | undefined {

@@ -3,6 +3,7 @@ import type { Drift, Layer, Scene } from '../scene.ts';
 import { playsAt } from '../sections.ts';
 import { evolveName, evolveSeed, wave } from '../strudel/evolve.ts';
 import type { NoteEvent } from '../strudel/player.ts';
+import { findVariant } from '../variants.ts';
 import { Echo, Equalizer, Limiter, Reverb } from './effects.ts';
 import { NoiseSource } from './noise.ts';
 import { NotePlayer } from './notes.ts';
@@ -44,7 +45,7 @@ export interface ListenerSettings {
 const DEFAULT_LISTENER: ListenerSettings = { volume: 1, calibration: Array(10).fill(0), solo: [] };
 
 function identityOf(layer: Layer): string {
-  return layer.kind === 'texture' ? `texture:${layer.sound}` : layer.kind;
+  return layer.kind === 'texture' ? trimKey(layer) : layer.kind;
 }
 
 /** Key into the loudness table for sources whose level depends only on their settings. */
@@ -52,8 +53,10 @@ export function trimKey(layer: Layer): string {
   switch (layer.kind) {
     case 'noise':
       return `noise:${layer.color}`;
-    case 'texture':
-      return `texture:${layer.sound}`;
+    case 'texture': {
+      const { id } = findVariant(layer.sound, layer.variant);
+      return id ? `texture:${layer.sound}:${id}` : `texture:${layer.sound}`;
+    }
     case 'drone':
       return `drone:${layer.timbre}`;
     case 'beat':

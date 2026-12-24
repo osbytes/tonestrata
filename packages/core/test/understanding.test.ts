@@ -145,7 +145,7 @@ describe('people who know no music terms', () => {
   });
 
   it('tells them when a sound does not exist or nothing was understood', () => {
-    expect(compose('dog barking').notes.join()).toContain('dog barking');
+    expect(compose('rooster').notes.join()).toContain('rooster');
     expect(compose('hmmm').notes.length).toBeGreaterThan(0);
     expect(change('what').notes.length).toBeGreaterThan(0);
   });

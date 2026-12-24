@@ -20,7 +20,7 @@ import { cut } from './text.ts';
 import type { VideoMaker } from './video/video-maker.ts';
 
 /** Bump when the engine changes how scenes sound, so old renders are not served. */
-export const RENDER_VERSION = 3;
+export const RENDER_VERSION = 4;
 export const PREVIEW_SECONDS = 120;
 const VIDEO_SECONDS = 60;
 /** What a visitor may ask of a server, and what people may ask of their own computer. */

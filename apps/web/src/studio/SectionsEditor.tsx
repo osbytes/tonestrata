@@ -35,7 +35,6 @@ export function SectionsEditor() {
 
   return (
     <>
-      <h3 className="mt-3 font-semibold">Sections</h3>
       {sections.length === 0 && (
         <FieldDescription>Bring sounds in and out, like an intro and a breakdown.</FieldDescription>
       )}

@@ -14,7 +14,7 @@ import {
 import { TextureModel } from './texture-model.ts';
 
 /** How a call bends: time from 0 to 1, and pitch as a multiple of the call's own. */
-type Contour = readonly (readonly [time: number, pitch: number])[];
+export type Contour = readonly (readonly [time: number, pitch: number])[];
 
 interface Call {
   pitch: number;
@@ -53,7 +53,7 @@ function pitchAt(contour: Contour, time: number): number {
 }
 
 /** A pool of animal voices: a throat's harmonics gliding along a contour, with some breath. */
-class Calls {
+export class Calls {
   private pool: {
     call: Call | undefined;
     wait: number;
@@ -149,15 +149,26 @@ const KEWICK: Contour = [
   [0.6, 1.45],
   [1, 1.2],
 ];
+const TYU: Contour = [
+  [0, 0.94],
+  [0.25, 1.03],
+  [1, 0.93],
+];
 const OWL_PARTIALS = [1, 0.1, 0.05];
+/** Which owls call, by the kinds in `hoot`. */
+const OWLS: Partial<Record<string, readonly number[]>> = {
+  tawny: [0, 1],
+  'great horned': [2, 2],
+  scops: [3, 3],
+};
 
 /** A tawny owl, one that answers it with "ke-wick", and a great horned owl further off. */
 export class Owls extends TextureModel {
-  private calls = new Calls(this.sampleRate, 12, this.random);
-  private owls = [0, 1, 2].map((kind) => ({
+  private calls = new Calls(this.sampleRate, 24, this.random);
+  private owls = (OWLS[this.layer.variant] ?? [0, 1, 2]).map((kind, index) => ({
     kind,
-    wait: 0.3 + kind * this.random.between(3.5, 5),
-    pan: [-0.45, 0.6, 0.1][kind]!,
+    wait: 0.3 + index * this.random.between(3.5, 5),
+    pan: [-0.45, 0.6, 0.1][index]!,
     pitch: this.random.between(0.94, 1.06),
   }));
 
@@ -207,6 +218,10 @@ export class Owls extends TextureModel {
     } else if (owl.kind === 1) {
       const count = 1 + Math.floor(this.random.next() * 3);
       for (let n = 0; n < count; n++) note(1150, 0.3, 0.2, 0.55, 0, KEWICK);
+    } else if (owl.kind === 3) {
+      // One short whistle, again and again, as regular as a sonar.
+      const count = 4 + Math.floor(this.random.next() * 6);
+      for (let n = 0; n < count; n++) note(1290, 0.24, 0.34, 2.3, 0, TYU);
     } else {
       note(340, 0.24, 0.3, 0.1);
       note(345, 0.14, 0.24, 0.12);
@@ -218,12 +233,15 @@ export class Owls extends TextureModel {
   }
 }
 
+/** Which frogs call, by the kinds in `croak`. */
+const FROGS: Partial<Record<string, number>> = { peepers: 2, 'tree frogs': 1, bullfrogs: 3 };
+
 /** A pond at night: a few deep croakers, "ribbit" tree frogs and peepers, which fall quiet together. */
 export class Frogs extends TextureModel {
   private pulses = new Pings(this.sampleRate, 160);
   private chorus = new Wander(this.random);
   private frogs = Array.from({ length: 9 }, (_, index) => ({
-    kind: index % 3,
+    kind: FROGS[this.layer.variant] ?? index % 3,
     wait: 0.2 + index * this.random.between(0.2, 0.5),
     pan: this.random.bipolar() * 0.9,
     size: this.random.between(0.86, 1.16),
@@ -263,6 +281,7 @@ export class Frogs extends TextureModel {
       }
       return length;
     };
+    if (frog.kind === 3) return train(0, 205, 52, 0.75, -0.12, 1.2) + this.random.between(0.4, 1.6);
     if (frog.kind === 0) return train(0, 430, 34, 0.55, 0.15, 1);
     if (frog.kind === 1) {
       train(0, 950, 62, 0.13, 0.1, 0.8);
@@ -288,9 +307,32 @@ const KYOW: Contour = [
 ];
 const GULL_PARTIALS = [0.5, 1, 0.8, 0.5, 0.3, 0.16, 0.08];
 
+const KEEARR: Contour = [
+  [0, 1],
+  [0.2, 1.35],
+  [0.4, 1.2],
+  [1, 0.8],
+];
+interface Seabirds {
+  count: number;
+  scale: number;
+  rough: number;
+  contour: Contour;
+  /** How much shorter each cry is. */
+  haste: number;
+  /** Average seconds of quiet, from sparse to busy. */
+  gap: readonly [number, number];
+}
+const HARBOUR: Seabirds = { count: 5, scale: 1, rough: 0.35, contour: KYOW, haste: 1, gap: [14, 2.2] };
+const SEABIRDS: Partial<Record<string, Seabirds>> = {
+  colony: { ...HARBOUR, count: 11, gap: [4, 0.5] },
+  terns: { count: 6, scale: 2.5, rough: 0.75, contour: KEEARR, haste: 0.55, gap: [8, 1.1] },
+};
+
 export class Gulls extends TextureModel {
-  private calls = new Calls(this.sampleRate, 20, this.random);
-  private flock = Array.from({ length: 5 }, (_, index) => ({
+  private kind = SEABIRDS[this.layer.variant] ?? HARBOUR;
+  private calls = new Calls(this.sampleRate, this.kind.count * 4, this.random);
+  private flock = Array.from({ length: this.kind.count }, (_, index) => ({
     wait: 0.2 + index * this.random.between(1, 2.4),
     pan: this.random.bipolar() * 0.8,
     pitch: this.random.between(620, 860),
@@ -299,26 +341,27 @@ export class Gulls extends TextureModel {
 
   render(left: Float32Array, right: Float32Array): void {
     const { density, tone, motion } = this.layer;
-    const count = 2 + Math.round(density * 3);
+    const { kind } = this;
+    const count = 2 + Math.round(density * (kind.count - 2));
     for (const gull of this.flock.slice(0, count)) {
       gull.wait -= this.seconds;
       if (gull.wait > 0) continue;
       let time = 0;
       const cry = (length: number, scale: number, gap: number) => {
         this.calls.start({
-          pitch: gull.pitch * scale * expLerp(0.78, 1.28, tone),
-          length,
+          pitch: gull.pitch * kind.scale * scale * expLerp(0.78, 1.28, tone),
+          length: length * kind.haste,
           level: 0.17 * gull.distance,
           pan: clamp(gull.pan, -1, 1),
-          contour: KYOW,
+          contour: kind.contour,
           partials: GULL_PARTIALS,
           breath: 0.35,
-          rough: 0.35,
+          rough: kind.rough,
           attack: 0.12,
           release: 0.4,
           delay: time,
         });
-        time += length + gap;
+        time += length * kind.haste + gap;
         // They call on the wing.
         gull.pan += this.random.bipolar() * 0.25 * motion;
       };
@@ -328,7 +371,7 @@ export class Gulls extends TextureModel {
         const laughs = 3 + Math.floor(this.random.next() * 5);
         for (let n = 0; n < laughs; n++) cry(0.19, 1.08 - n * 0.025, 0.07);
       }
-      gull.wait = time + 0.4 + this.random.wait(expLerp(14, 2.2, density));
+      gull.wait = time + 0.4 + this.random.wait(expLerp(...kind.gap, density));
       gull.pan = clamp(gull.pan + this.random.bipolar() * motion, -0.95, 0.95);
       gull.distance = this.random.between(0.3, 1);
     }

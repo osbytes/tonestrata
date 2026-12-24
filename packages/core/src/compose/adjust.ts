@@ -1,5 +1,7 @@
 import type { Layer, Scene } from '../scene.ts';
 import { capitalize, layerLabel } from '../scene.ts';
+import { findVariant } from '../variants.ts';
+import { variantNamed } from './lexicon.ts';
 import { useTechnique, withSound } from './techniques.ts';
 
 /** Finds the sounds in the open scene that some words name, by position. */
@@ -9,6 +11,8 @@ interface Adjustment {
   pattern: RegExp;
   /** `quiet` sounds are the ones not named. Returns what was done, for the person to read. */
   apply: (match: RegExpExecArray, layer: Layer) => { layer: Layer; meaning: string };
+  /** Whether it can be done to a sound that was named. */
+  fits?: (match: RegExpExecArray, layer: Layer) => boolean;
   /** The group that names the sounds. The first that matched, otherwise. */
   names?: number;
   /** Changes every sound that is not named, instead of the ones that are. */
@@ -135,6 +139,21 @@ const ADJUSTMENTS: Adjustment[] = [
       /^(?:the |that )?(.+?) (?:annoys|bothers|distracts|irritates) me$|^(?:there's |there is )?(?:way |far )?too much (?:of the |of that )?(.+)$|^less of (?:the |that )?(.+)$/,
     apply: (_, layer) => louder(layer, -0.2),
   },
+  // Another kind of a sound: "change the rain to a tin roof", "make the birds doves"
+  {
+    pattern:
+      /^(?:(?:can|could) (?:you|we) )?(?:change|switch|swap|turn|make|replace|set|have|put) (?:the |my )?(.+?) (?:(?:be|to|into|for|with|on|sound like|more like) )?((?:an? |the |some )?\S+(?: \S+){0,4}?)(?: instead)?$/,
+    fits: ([, , words = ''], layer) =>
+      layer.kind === 'texture' && variantNamed(layer.sound, words) !== undefined,
+    apply: ([, , words = ''], layer) => {
+      if (layer.kind !== 'texture') return { layer, meaning: '' };
+      const variant = variantNamed(layer.sound, words) ?? '';
+      return {
+        layer: { ...layer, variant },
+        meaning: `is now ${findVariant(layer.sound, variant).short.toLowerCase()}`,
+      };
+    },
+  },
   // Another instrument for a part
   {
     pattern: new RegExp(
@@ -228,18 +247,19 @@ export function adjust(
       understood.push({ text: clause, meaning: technique.meaning });
       return true;
     }
-    for (const { pattern, apply: change, others, names: group } of ADJUSTMENTS) {
+    for (const { pattern, apply: change, others, names: group, fits } of ADJUSTMENTS) {
       const match = pattern.exec(clause);
       if (!match || (/\d/.test(clause) && NOT_A_LEVEL.test(clause))) continue;
       const words = group ? match[group] : match.slice(1).find(Boolean);
       const named = find(words ?? '');
       if (named.length === 0) continue;
+      if (fits && !named.every((index) => fits(match, current.layers[index]!))) continue;
       let meaning = '';
       const names = named.map((index) => layerLabel(current.layers[index]!));
       const layers = current.layers.flatMap((layer, index) => {
         const isNamed = named.includes(index);
         const done = change(match, layer);
-        meaning = done.meaning;
+        if (isNamed || others) meaning = done.meaning;
         if (!others) return [isNamed ? done.layer : layer];
         if (isNamed) return [others === 'change' ? layer : { ...layer, mute: false }];
         return others === 'remove' ? [] : [done.layer];

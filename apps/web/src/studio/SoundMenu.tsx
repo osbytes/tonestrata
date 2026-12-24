@@ -1,17 +1,22 @@
 import { type Layer, layerLabel } from '@tonestrata/core/scene';
+import { findVariant, variantsOf } from '@tonestrata/core/variants';
 import {
   ArrowDown,
   ArrowUp,
+  BookmarkPlus,
   ClipboardCopy,
+  CodeXml,
   Copy,
   Headphones,
+  Pencil,
+  Shapes,
   SlidersHorizontal,
   Trash2,
   Volume1,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -27,6 +32,7 @@ import {
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import { removeSound } from './removeSound.ts';
+import { copySound } from './soundClipboard.ts';
 import { studio, useStudio } from './store.ts';
 import { percent } from './units.ts';
 
@@ -46,6 +52,8 @@ export function SoundMenu({
 }) {
   const { scene, solo } = useStudio();
   const soloed = solo.includes(index);
+  /** Closing the menu gives the focus back to the sound, so the name has to wait for that. */
+  const wantsName = useRef(false);
   const copyPattern = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
@@ -57,11 +65,45 @@ export function SoundMenu({
   return (
     <ContextMenu onOpenChange={(open) => open && onOpen()}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent className="w-56">
+      <ContextMenuContent
+        className="w-60"
+        onCloseAutoFocus={(event) => {
+          if (!wantsName.current) return;
+          wantsName.current = false;
+          event.preventDefault();
+          studio.renameLayer(index);
+        }}
+      >
         <ContextMenuLabel>{layerLabel(layer)}</ContextMenuLabel>
         <ContextMenuItem onSelect={() => studio.select(index)}>
           <SlidersHorizontal /> Edit
         </ContextMenuItem>
+        <ContextMenuItem
+          onSelect={() => {
+            wantsName.current = true;
+          }}
+        >
+          <Pencil /> Rename <ContextMenuShortcut className="pointer-coarse:hidden">F2</ContextMenuShortcut>
+        </ContextMenuItem>
+        {layer.kind === 'texture' && (
+          <ContextMenuSub>
+            <ContextMenuSubTrigger className="gap-2 [&_svg]:text-muted-foreground">
+              <Shapes className="size-4" /> Kind
+            </ContextMenuSubTrigger>
+            <ContextMenuSubContent>
+              <ContextMenuRadioGroup
+                value={findVariant(layer.sound, layer.variant).id}
+                onValueChange={(variant) => studio.editLayer(index, { variant })}
+              >
+                {variantsOf(layer.sound).map(({ id, short }) => (
+                  <ContextMenuRadioItem key={id} value={id}>
+                    {short}
+                  </ContextMenuRadioItem>
+                ))}
+              </ContextMenuRadioGroup>
+            </ContextMenuSubContent>
+          </ContextMenuSub>
+        )}
         <ContextMenuItem onSelect={() => studio.toggleSolo(index)}>
           <Headphones /> {soloed ? 'Stop solo' : 'Solo'}
         </ContextMenuItem>
@@ -95,12 +137,19 @@ export function SoundMenu({
         >
           <ArrowDown /> Move down
         </ContextMenuItem>
-        <ContextMenuItem onSelect={() => studio.addLayers([layer])}>
+        <ContextMenuItem onSelect={() => studio.duplicateLayer(index)}>
           <Copy /> Duplicate
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => studio.keepSound(layer)}>
+          <BookmarkPlus /> Save to my sounds
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={() => void copySound(layer)}>
+          <ClipboardCopy /> Copy sound
+          <ContextMenuShortcut className="pointer-coarse:hidden">Ctrl C</ContextMenuShortcut>
         </ContextMenuItem>
         {layer.kind === 'pattern' && (
           <ContextMenuItem onSelect={() => void copyPattern(layer.code)}>
-            <ClipboardCopy /> Copy pattern
+            <CodeXml /> Copy pattern code
           </ContextMenuItem>
         )}
         <ContextMenuSeparator />

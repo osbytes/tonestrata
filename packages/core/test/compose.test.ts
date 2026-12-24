@@ -11,7 +11,7 @@ describe('composer', () => {
   });
 
   it.each<[string, string[]]>([
-    ['heavy rain with distant thunder', ['Rain', 'Thunder']],
+    ['heavy rain with distant thunder', ['Rain', 'Distant thunder']],
     ['thundrestorm', ['Rain', 'Thunder', 'Wind']],
     ['jungle with no birds or crickets', ['Rain', 'Leaves']],
     ['ocean waves without birds but with crickets', ['Ocean', 'Crickets']],

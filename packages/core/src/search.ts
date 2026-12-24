@@ -72,7 +72,9 @@ const instrumentsIn = (code: string) => code.match(/\b(?:gm_\w+|piano|sawtooth|s
 function aboutSound(layer: Layer): string[] {
   switch (layer.kind) {
     case 'texture':
-      return [`texture:${layer.sound}`];
+      return layer.variant
+        ? [`texture:${layer.sound}`, `texture:${layer.sound}:${layer.variant}`]
+        : [`texture:${layer.sound}`];
     case 'noise':
       return [`noise:${layer.color}`];
     case 'drone':
@@ -122,6 +124,7 @@ export function searchableScene(
   );
   const sounds = [
     ...scene.layers.map(layerLabel),
+    ...scene.layers.flatMap((layer) => (layer.kind === 'texture' && layer.variant ? [layer.sound] : [])),
     ...instruments.map((name) => name.replace(/^gm_|\d+$/g, '')),
   ];
   return { also: sounds.join(' ').replaceAll('_', ' '), about: aboutScene(scene, category) };

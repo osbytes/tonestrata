@@ -185,7 +185,7 @@ function Stratum({
               'after:pointer-events-none after:absolute after:inset-1 after:rounded-md after:border-3 after:border-current focus-visible:-outline-offset-10',
           )}
           role="slider"
-          data-sound=""
+          data-sound={index}
           tabIndex={0}
           aria-label={`${label} level`}
           aria-valuemin={0}

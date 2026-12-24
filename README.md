@@ -23,8 +23,12 @@ ffmpeg is optional: with it, chat apps can play a scene right in the link previe
   or LM Studio, or OpenAI, Anthropic, Google, xAI, Mistral, Groq, DeepSeek, OpenRouter and others with your own key.
 - **Talk while it plays**: a live voice model from OpenAI, Google or xAI listens, answers and changes the scene as you
   speak. It needs your own key, and the provider charges by the minute.
-- **Start from 95 checked scenes**: noise, sleep, focus, weather, nature, places, meditation, music, and backing
+- **Start from 99 checked scenes**: noise, sleep, focus, weather, nature, places, meditation, music, and backing
   tracks with the lead left out. Every one is measured for loudness, clipping and silence by `pnpm vet`.
+- **Choose the kind of each sound**: rain on a tin roof, a tent or a window; a typewriter or a laptop; a steam train or
+  the underground. Say it, or pick it from the sound's panel, and listen to anything in the library before you add it.
+- **Name and keep your sounds**: type over the name of any sound or pattern, save it to use in other scenes, or copy it
+  and paste it into one. A copied sound is a link, so it can go to a friend too.
 - **Mix**: each sound is a stratum; drag it to set its level, or right-click for everything else. Slow drift, one
   slider per octave and a sleep timer take their cue from myNoise.
 - **Type exact values**: the number beside every slider can be typed over, as in `92.5`, `30% left` or `1:30`.
@@ -33,18 +37,18 @@ ffmpeg is optional: with it, chat apps can play a scene right in the link previe
 - **Let it evolve**: one slider adds fills, ghost notes, new voicings and parts sitting out, and slowly turns the controls
   of rain and noise. Sections give it an intro, a breakdown and a return. "Lo-fi beats that evolve, with a breakdown"
   sets up both.
-- **Write patterns** in [Strudel](https://strudel.cc) code (Add sound, then Write a Strudel pattern), with
+- **Write patterns** in [Strudel](https://strudel.cc) code (Add sound, then Write a pattern), with
   highlighting, suggestions, help on hover, and mistakes underlined as you type.
 - **Install it**: the studio can be added to a phone or desktop, and opens and plays without a connection.
 - **Use the keyboard**: Ctrl K (⌘K) finds every command, scene and sound, and `?` lists the shortcuts.
-- **Share**: the whole scene is in the link. Nothing is uploaded.
+- **Share**: the whole scene is in the link, or in a code that a phone can scan. Nothing is uploaded.
 - **Take it elsewhere**: MP3, WAV, stems, DAWproject, MIDI, Strudel code, JSON, or one web page that plays offline.
   Exports are seamless loops unless you turn that off: see [docs/FORMATS.md](docs/FORMATS.md).
 - **Embed it** in a page, Discord, Telegram, Notion or OBS: see [docs/EMBEDDING.md](docs/EMBEDDING.md).
 
 ## What is kept where
 
-Saved scenes, settings and model keys stay in the browser's local storage, and pictures in its database: only a picture
+Saved scenes and sounds, settings and model keys stay in the browser's local storage, and pictures in its database: only a picture
 with an address on the web travels in a link. There is no account, and the server has no database. Keys are
 not encrypted, and go only to the provider they belong to; on a shared computer, turn off "Keep keys in this browser" and
 they go when the tab closes. The server draws previews, renders files and runs the bots, and stores only a cache of those.
@@ -60,6 +64,7 @@ pnpm tonestrata pictures campfire -k video        # finds some that suit it
 pnpm tonestrata picture campfire https://example.com/fire.mp4
 pnpm tonestrata embed campfire -t iframe          # or -t chat for a Discord or Telegram link
 pnpm tonestrata presets rain
+pnpm tonestrata sounds                            # every sound, and the kinds it comes in
 pnpm tonestrata mcp                               # tools for an AI assistant, over stdio
 ```
 

@@ -6,9 +6,10 @@ import { linksFor, SNIPPETS, snippetFor } from '@tonestrata/core/exporters/index
 import { pictureSearch } from '@tonestrata/core/find-pictures';
 import { withoutPicture, withPicture } from '@tonestrata/core/picture';
 import { CATEGORIES, PRESETS } from '@tonestrata/core/presets';
-import { layerLabel, PICTURE_KINDS, Scene } from '@tonestrata/core/scene';
+import { layerLabel, PICTURE_KINDS, Scene, TEXTURES } from '@tonestrata/core/scene';
 import { searchPresets } from '@tonestrata/core/search';
 import { compactScene, encodeScene, MAX_PAYLOAD_CHARS } from '@tonestrata/core/share';
+import { soundsInWords } from '@tonestrata/core/variants';
 import * as z from 'zod';
 import about from '../package.json' with { type: 'json' };
 import { describe, notUnderstood } from './page.ts';
@@ -64,7 +65,9 @@ export function createMcpServer(studio: Studio, origin: string, options: { local
           .string()
           .min(1)
           .max(600)
-          .describe('For example "rain on a tent with soft piano" or "add wind, less rain"'),
+          .describe(
+            'For example "rain on a tent with soft piano", "add wind, less rain", "change the birds to doves" or "rename the melody to Night bells"',
+          ),
         scene: SceneReference.optional().describe('The scene to change. Leave out for a new one'),
         ...(studio.model && {
           model: z
@@ -111,6 +114,18 @@ export function createMcpServer(studio: Studio, origin: string, options: { local
         .join('\n');
       return { content: [{ type: 'text', text: text || 'No preset matches.' }] };
     },
+  );
+
+  server.registerTool(
+    'list_sounds',
+    {
+      title: 'List sounds',
+      description:
+        'Lists every sound with the kinds it comes in. Name one to compose_scene, or set it as "sound" and "variant" of a texture layer in write_scene.',
+      inputSchema: {},
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () => ({ content: [{ type: 'text', text: soundsInWords(TEXTURES).join('\n') }] }),
   );
 
   server.registerTool(

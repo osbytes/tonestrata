@@ -12,6 +12,7 @@ import {
 } from '../scene.ts';
 import { arrange, withoutSections } from '../sections.ts';
 import { tidyScene } from '../share.ts';
+import { findVariant } from '../variants.ts';
 import { adjust, INSTRUMENT, instrumentSound } from './adjust.ts';
 import { changesBetween } from './changes.ts';
 import { chordProgressionOf, setChords } from './chords-in-scene.ts';
@@ -34,6 +35,7 @@ import { plainWords } from './phrasing.ts';
 import { describedSound, nameDescribed, plainWishes } from './plain.ts';
 import { rescale, transpose } from './rekey.ts';
 import { MODE_NAMES, plainTheory, resolveRelative, scaleNamed } from './relative.ts';
+import { rename } from './rename.ts';
 import { surpriseFor } from './surprise.ts';
 import { CANNOT, type Move, takeTechniques, withSound } from './techniques.ts';
 
@@ -61,6 +63,8 @@ interface Match {
   distant: boolean;
   negated: boolean;
   direction: 'more' | 'less' | undefined;
+  /** Follows "and" or "with", so it is a thing of its own beside what came before. */
+  besides?: boolean;
   /** Set by "mute" and "unmute". */
   mute?: boolean;
 }
@@ -95,6 +99,8 @@ const ROOT_NAMES: Record<string, Root> = {
 export function compose(text: string, current?: Scene, seed = seedFrom(text)): Composition {
   const surprise = surpriseFor(text, seed);
   if (surprise) return composeWords(surprise, undefined, seed, { title: surprise });
+  const renamed = current && rename(text, current);
+  if (renamed) return { ...renamed, mode: 'edit', ignored: [] };
   const wishes = plainWishes(text);
   if (!current || current.layers.length === 0) return composeWords(wishes, current, seed, { title: text });
 
@@ -132,7 +138,8 @@ export function compose(text: string, current?: Scene, seed = seedFrom(text)): C
     const matches = read.matches.filter(({ text: said }) => !MORE.has(said) && !LESS.has(said));
     // Words nobody knows may be the important ones, so guessing which sound is meant would be rash.
     if (ignored.length === 0) {
-      const meant = positions(current, (layer) => matches.some(({ meaning }) => concerns(layer, meaning)));
+      const named = matches.flatMap(({ meaning }) => concerned(current.layers, meaning));
+      const meant = positions(current, (layer) => named.includes(layer));
       if (meant.length > 0) return meant;
     }
     const described = describedSound(words, current);
@@ -553,6 +560,7 @@ function matchWords(words: string[]): { matches: Match[]; ignored: string[]; ask
   let negated = false;
   let direction: Match['direction'];
   let mute: boolean | undefined;
+  let besides = false;
   /** Where the last match ended. */
   let ended = -1;
   /** For each match, whether only "and the" stands between it and the one before, as in "the owls and the rain". */
@@ -562,6 +570,7 @@ function matchWords(words: string[]): { matches: Match[]; ignored: string[]; ask
     distant = false;
     direction = undefined;
     mute = undefined;
+    besides = false;
   };
 
   for (let index = 0; index < words.length; ) {
@@ -589,7 +598,16 @@ function matchWords(words: string[]): { matches: Match[]; ignored: string[]; ask
       // "mute the thunder and the rain" mutes both.
       if (joins) mute ??= matches.at(-1)?.mute;
       joined.push(joins);
-      matches.push({ text, meaning, amount: clamp(amount, -1, 1), distant, negated, direction, mute });
+      matches.push({
+        text,
+        meaning,
+        amount: clamp(amount, -1, 1),
+        distant,
+        negated,
+        direction,
+        besides,
+        mute,
+      });
       reset();
       const next = words[index];
       // "no birds or thunder" and "no birds, thunder" both exclude thunder; "no birds with thunder" does not.
@@ -597,6 +615,7 @@ function matchWords(words: string[]): { matches: Match[]; ignored: string[]; ask
       continue;
     }
 
+    if (/^(?:and|with|plus|also|add|another)$/.test(word)) besides = true;
     if (NEGATIONS.has(word) || word === "don't") negated = true;
     else if (word === 'mute' || word === 'unmute') mute = word === 'mute';
     else if (MORE.has(word) || LESS.has(word)) {
@@ -679,7 +698,7 @@ function describe(match: Match): string {
   const name = (() => {
     switch (meaning.type) {
       case 'texture':
-        return capitalize(meaning.sound);
+        return findVariant(meaning.sound, meaning.variant ?? '').label || capitalize(meaning.sound);
       case 'noise':
         return `${capitalize(meaning.color)} noise`;
       case 'drone':
@@ -749,8 +768,10 @@ function qualify(layer: LayerInput, match: Match): LayerInput {
 function layersFor(match: Match, scene: Scene): LayerInput[] {
   const { meaning } = match;
   switch (meaning.type) {
-    case 'texture':
-      return [qualify({ kind: 'texture', sound: meaning.sound, level: 0.6, ...meaning.tweak }, match)];
+    case 'texture': {
+      const { sound, variant, tweak } = meaning;
+      return [qualify({ kind: 'texture', sound, level: 0.6, ...(variant && { variant }), ...tweak }, match)];
+    }
     case 'noise':
       return [qualify({ kind: 'noise', color: meaning.color, level: 0.6 }, match)];
     case 'drone':
@@ -788,16 +809,28 @@ function inKey(notes: readonly string[], scene: Scene): string[] {
 }
 
 function identity(layer: LayerInput): string {
-  if (layer.kind === 'texture') return `texture:${layer.sound}`;
+  if (layer.kind === 'texture') return `texture:${layer.sound}:${layer.variant ?? ''}`;
   if (layer.kind === 'noise') return `noise:${layer.color}`;
   if (layer.kind === 'pattern') return `pattern:${layer.name}`;
   return layer.kind;
 }
 
-function merge(layers: LayerInput[], additions: LayerInput[]): LayerInput[] {
+/** Whether two layers are of one sound, whichever kind of it they are. */
+const sameSound = (one: LayerInput, other: LayerInput) =>
+  one.kind === 'texture' && other.kind === 'texture'
+    ? one.sound === other.sound
+    : identity(one) === identity(other);
+
+/** `replaces` picks, among layers of the same sound but another kind, the ones an addition stands in for. */
+function merge(
+  layers: LayerInput[],
+  additions: LayerInput[],
+  replaces: (layer: LayerInput) => boolean = () => false,
+): LayerInput[] {
   const result = [...layers];
   for (const addition of additions) {
-    const index = result.findIndex((layer) => identity(layer) === identity(addition));
+    let index = result.findIndex((layer) => identity(layer) === identity(addition));
+    if (index < 0) index = result.findIndex((layer) => sameSound(layer, addition) && replaces(layer));
     // Something named on its own beats the same thing implied by a place.
     if (index >= 0) result[index] = addition;
     else result.push(addition);
@@ -890,7 +923,20 @@ function create(base: Scene, matches: Match[], settings: Settings, random: Rando
   let layers: LayerInput[] = [];
   const places = wanted.filter((match) => match.meaning.type === 'place');
   const named = wanted.filter((match) => match.meaning.type !== 'place');
-  for (const match of [...places, ...named]) layers = merge(layers, layersFor(match, scene));
+  for (const match of places) layers = merge(layers, layersFor(match, scene), () => true);
+  const implied = new Set(layers);
+  for (const match of named) {
+    const { meaning, besides } = match;
+    // "Light rain on a tin roof" is one rain; "rain and hail" is two.
+    const says =
+      meaning.type === 'texture' && meaning.variant && !besides
+        ? layers.find((layer) => layer.kind === 'texture' && layer.sound === meaning.sound && !layer.variant)
+        : undefined;
+    const additions = layersFor(match, scene).map((layer) =>
+      says && !implied.has(says) ? { ...says, ...meaningTweak(meaning), level: says.level } : layer,
+    ) as LayerInput[];
+    layers = merge(layers, additions, (layer) => implied.has(layer) || layer === says);
+  }
   for (const place of places) {
     if (place.meaning.type === 'place' && place.meaning.space !== undefined && !genre) {
       scene.master = { ...scene.master, space: place.meaning.space };
@@ -917,9 +963,9 @@ function create(base: Scene, matches: Match[], settings: Settings, random: Rando
   layers = [...layers, ...music];
   if (layers.length === 0 && settings.tone) return { ...scene, layers: [] };
   if (layers.length === 0) layers = startingPoint(purposes, random);
-  const left = removeNegated(layers, matches);
+  const left = removeNegated(layers, matches, true);
   // Asking for a thing and against it leaves nothing. A scene without it is closer to what was meant.
-  layers = left.length > 0 ? left : removeNegated(startingPoint(purposes, random), matches);
+  layers = left.length > 0 ? left : removeNegated(startingPoint(purposes, random), matches, true);
 
   scene = { ...scene, layers: Scene.parse({ layers: layers.slice(0, 16) }).layers };
   scene = applyPurposes(scene, purposes, settings);
@@ -1094,6 +1140,24 @@ function excludedParts(matches: Match[]): Set<Part> {
   );
 }
 
+/** What a word for one kind of a sound sets on a layer that has another kind of it. */
+const meaningTweak = (meaning: Meaning) =>
+  meaning.type === 'texture' ? { variant: meaning.variant ?? '', ...meaning.tweak } : {};
+
+const isExactly = (layer: LayerInput, meaning: Meaning) =>
+  meaning.type === 'texture' &&
+  layer.kind === 'texture' &&
+  layer.sound === meaning.sound &&
+  (layer.variant ?? '') === (meaning.variant ?? '');
+
+/** The layers some words are about. With hail and rain playing, "hail" is only the hail. */
+function concerned<T extends LayerInput>(layers: readonly T[], meaning: Meaning): T[] {
+  const all = layers.filter((layer) => concerns(layer, meaning));
+  if (meaning.type !== 'texture' || !meaning.variant) return all;
+  const exact = all.filter((layer) => isExactly(layer, meaning));
+  return exact.length > 0 ? exact : all;
+}
+
 function concerns(layer: LayerInput, meaning: Meaning): boolean {
   switch (meaning.type) {
     case 'texture':
@@ -1104,7 +1168,7 @@ function concerns(layer: LayerInput, meaning: Meaning): boolean {
     case 'drone':
       return layer.kind === 'drone';
     case 'place':
-      return meaning.layers.some((other) => identity(other) === identity(layer));
+      return meaning.layers.some((other) => sameSound(other, layer));
     case 'part':
       return layer.kind === 'pattern' && layer.name === capitalize(meaning.part);
     case 'instrument':
@@ -1124,9 +1188,17 @@ function concerns(layer: LayerInput, meaning: Meaning): boolean {
   }
 }
 
-function removeNegated<T extends LayerInput>(layers: T[], matches: Match[]): T[] {
-  const removed = matches.filter((match) => match.negated);
-  return layers.filter((layer) => !removed.some((match) => concerns(layer, match.meaning)));
+/** `strictly` keeps the birds in "birds but no doves". In a scene that plays, "no fireplace" means the fire there is. */
+function removeNegated<T extends LayerInput>(layers: T[], matches: Match[], strictly = false): T[] {
+  const removed = matches
+    .filter((match) => match.negated)
+    .flatMap(({ meaning }) => {
+      const found = concerned(layers, meaning);
+      return strictly && meaning.type === 'texture' && meaning.variant
+        ? found.filter((layer) => isExactly(layer, meaning))
+        : found;
+    });
+  return layers.filter((layer) => !removed.includes(layer));
 }
 
 function edit(base: Scene, matches: Match[], settings: Settings, random: Random): Scene {
@@ -1139,7 +1211,7 @@ function edit(base: Scene, matches: Match[], settings: Settings, random: Random)
   const active = matches.filter((match) => !match.negated);
   for (const match of active) {
     const { meaning, direction } = match;
-    const targets = scene.layers.filter((layer) => concerns(layer, meaning));
+    let targets = concerned(scene.layers, meaning);
     if (match.mute !== undefined) {
       const { mute } = match;
       scene = {
@@ -1155,6 +1227,19 @@ function edit(base: Scene, matches: Match[], settings: Settings, random: Random)
         master: { ...scene.master, level: round(clamp(scene.master.level + change, 0.1, 1)) },
       };
       continue;
+    }
+    // "Make it a tin roof" is about the rain there is. "Add hail" and "and hail" want it as well.
+    if (meaning.type === 'texture' && meaning.variant && targets.length > 0 && direction !== 'less') {
+      const { sound, variant, tweak } = meaning;
+      const [first] = targets;
+      if (!targets.some((layer) => isExactly(layer, meaning))) {
+        if (match.besides) targets = [];
+        else {
+          const changed = { ...first, sound, variant, ...tweak } as Layer;
+          scene = { ...scene, layers: scene.layers.map((layer) => (layer === first ? changed : layer)) };
+          targets = [changed];
+        }
+      }
     }
     // Less of what is not there is what there is.
     if (targets.length === 0 && direction === 'less') continue;
@@ -1249,6 +1334,19 @@ function rekey(
   const fresh = buildBand({ genre, root, scale, random, parts: ['chords'] });
   const chords = existingChords(Scene.parse({ layers: fresh }));
   return chords ? replaceChords(result, chords, random) : result;
+}
+
+/** One part of a band in the scene's key and tempo, over its chords. Another `seed` writes another. */
+export function partFor(scene: Scene, part: Part, seed: number): Layer {
+  const [written] = buildBand({
+    genre: guessGenre(scene, [part]),
+    root: scene.root,
+    scale: scene.scale,
+    random: new Random(seed),
+    chords: existingChords(scene),
+    parts: [part],
+  });
+  return Scene.parse({ layers: [written ?? { kind: 'pattern', name: capitalize(part) }] }).layers[0]!;
 }
 
 /** Finds a genre that has the wanted part and suits the tempo already set. */

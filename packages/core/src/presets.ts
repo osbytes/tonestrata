@@ -261,7 +261,7 @@ export const PRESETS: readonly Preset[] = [
   preset('night-writer', 'Focus', 'Night writer', 'Somebody else working late, rain on the glass.', {
     layers: [
       texture('typing', 0.45, { tone: 0.35 }),
-      texture('rain', 0.5, { density: 0.4, tone: 0.35 }),
+      texture('rain', 0.5, { variant: 'window', density: 0.4, tone: 0.35 }),
       texture('clock', 0.2, { density: 0.2, tone: 0.3 }),
       noise('brown', 0.35),
     ],
@@ -277,7 +277,7 @@ export const PRESETS: readonly Preset[] = [
   preset('corner-cafe', 'Focus', 'Corner café', 'Low chatter, cups, and rain on the window.', {
     layers: [
       texture('cafe', 0.65, { density: 0.55 }),
-      texture('rain', 0.4, { tone: 0.35 }),
+      texture('rain', 0.4, { variant: 'window', tone: 0.35 }),
       texture('fan', 0.2, { tone: 0.4 }),
     ],
     master: { space: 0.35 },
@@ -318,14 +318,23 @@ export const PRESETS: readonly Preset[] = [
     ],
   }),
 
+  preset('typing-pool', 'Focus', 'Typing pool', 'Typewriters, a ceiling fan, and a deadline in 1962.', {
+    layers: [
+      texture('typing', 0.5, { variant: 'typewriter', density: 0.55 }),
+      texture('fan', 0.45, { variant: 'ceiling', density: 0.35 }),
+      texture('clock', 0.22, { variant: 'grandfather', density: 0.25, send: 0.4 }),
+    ],
+    master: { space: 0.4 },
+  }),
+
   // Weather
   preset('steady-rain', 'Weather', 'Steady rain', 'An afternoon that never quite clears.', {
     layers: [texture('rain', 0.75, { density: 0.55 })],
   }),
   preset('tin-roof', 'Weather', 'Tin roof', 'Fat drops on metal, close overhead.', {
     layers: [
-      texture('rain', 0.7, { density: 0.75, tone: 0.75 }),
-      texture('rain', 0.5, { name: 'Gutter', density: 0.3, tone: 0.2 }),
+      texture('rain', 0.7, { variant: 'tin roof', density: 0.7 }),
+      texture('drips', 0.45, { variant: 'gutter', density: 0.6 }),
     ],
   }),
   preset('thunderstorm', 'Weather', 'Thunderstorm', 'Heavy rain with thunder rolling in from a mile away.', {
@@ -352,9 +361,9 @@ export const PRESETS: readonly Preset[] = [
   ),
   preset('blizzard', 'Weather', 'Blizzard', 'Wind howling around a hut that is holding up fine.', {
     layers: [
-      texture('wind', 0.72, { density: 0.8, tone: 0.55, motion: 0.9 }),
+      texture('wind', 0.72, { variant: 'whistling', density: 0.8, tone: 0.55, motion: 0.9 }),
       noise('brown', 0.45),
-      texture('fire', 0.35, { density: 0.4 }),
+      texture('fire', 0.35, { variant: 'stove', density: 0.4 }),
     ],
   }),
   preset('breeze', 'Weather', 'Breeze', 'Warm air through tall trees.', {
@@ -363,7 +372,7 @@ export const PRESETS: readonly Preset[] = [
 
   preset('snow-walk', 'Weather', 'Walk in the snow', 'Boots breaking a crust of snow, and little else.', {
     layers: [
-      texture('footsteps', 0.6, { density: 0.32, tone: 0.2, motion: 0.85 }),
+      texture('footsteps', 0.6, { variant: 'snow', density: 0.32, tone: 0.4, motion: 0.85 }),
       texture('wind', 0.45, { tone: 0.4, motion: 0.5 }),
       noise('pink', 0.15),
     ],
@@ -380,7 +389,10 @@ export const PRESETS: readonly Preset[] = [
     ],
   }),
   preset('waterfall', 'Nature', 'Waterfall', 'Standing close enough to feel the spray.', {
-    layers: [texture('stream', 0.62, { density: 1, tone: 0.6 }), noise('pink', 0.6), noise('brown', 0.5)],
+    layers: [
+      texture('stream', 0.75, { variant: 'waterfall', density: 0.8, tone: 0.55 }),
+      noise('brown', 0.4),
+    ],
   }),
   preset('dawn-chorus', 'Nature', 'Dawn chorus', 'Every bird in the wood at five in the morning.', {
     layers: [
@@ -456,6 +468,38 @@ export const PRESETS: readonly Preset[] = [
   }),
 
   // Places
+  preset('back-seat', 'Places', 'Back seat', 'Nearly home, rain on the window, somebody else driving.', {
+    layers: [
+      texture('cabin', 0.65, { variant: 'car', tone: 0.35 }),
+      texture('rain', 0.4, { variant: 'window', density: 0.4 }),
+      texture('traffic', 0.25, { variant: 'wet road', density: 0.3, send: 0.3 }),
+    ],
+    master: { space: 0.3 },
+  }),
+  preset(
+    'hillside-temple',
+    'Places',
+    'Hillside temple',
+    'Bamboo in the wind, a fountain, and one great bell.',
+    {
+      layers: [
+        texture('leaves', 0.5, { variant: 'bamboo' }),
+        texture('stream', 0.32, { variant: 'fountain', density: 0.4 }),
+        texture('church bells', 0.4, { variant: 'temple', density: 0.3, send: 0.5 }),
+        texture('birds', 0.25, { variant: 'cuckoo', density: 0.25, send: 0.4 }),
+      ],
+      master: { space: 0.7 },
+    },
+  ),
+  preset('sleigh-ride', 'Places', 'Sleigh ride', 'Bells at a trot, pines on both sides, snow all round.', {
+    bpm: 92,
+    layers: [
+      texture('chimes', 0.42, { variant: 'sleigh bells', density: 0.45, tone: 0.4 }),
+      texture('wind', 0.45, { variant: 'pines', tone: 0.4 }),
+      texture('footsteps', 0.25, { variant: 'snow', density: 0.5 }),
+    ],
+    master: { space: 0.5 },
+  }),
   preset('seaside-pier', 'Places', 'Seaside pier', 'Gulls after somebody’s chips, waves under the boards.', {
     layers: [
       texture('ocean', 0.6),
