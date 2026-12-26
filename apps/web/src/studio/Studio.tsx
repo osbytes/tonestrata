@@ -14,7 +14,6 @@ import {
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Toaster } from '@/components/ui/sonner';
@@ -32,6 +31,8 @@ import { Mixer } from './Mixer.tsx';
 import { PictureDialog } from './PictureDialog.tsx';
 import { PictureView } from './PictureView.tsx';
 import { addPictureFile, isPictureFile } from './picture.ts';
+import { SaveButton } from './SaveButton.tsx';
+import { SceneTitle } from './SceneTitle.tsx';
 import { SettingsDialog } from './SettingsDialog.tsx';
 import { ShareDialog } from './ShareDialog.tsx';
 import { ShortcutsDialog } from './Shortcuts.tsx';
@@ -104,6 +105,10 @@ export function Studio() {
     setTab('sounds');
     if (!isWide) setOpen('library');
   };
+  const showSaved = () => {
+    setTab('saved');
+    if (!isWide) setOpen('library');
+  };
   const layer = selected === undefined ? undefined : scene.layers[selected];
   const library = <Library tab={tab} onTab={setTab} onPick={close} canDrag={isWide} />;
   const inspector =
@@ -113,23 +118,18 @@ export function Studio() {
     <div className="grid h-dvh grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] pt-[env(safe-area-inset-top)] min-[1080px]:grid-cols-[20rem_minmax(0,1fr)_20rem]">
       <header className="col-span-full flex flex-wrap items-center gap-1 px-3 py-2 md:flex-nowrap md:px-4">
         <img src="/icon.svg" alt="Tonestrata" width="32" height="32" />
-        <Input
-          className="mx-1 w-0 flex-1 border-transparent bg-transparent px-2 text-lg font-semibold text-ellipsis shadow-none hover:border-input md:text-lg"
-          aria-label="Scene title"
-          value={scene.title}
-          maxLength={80}
-          onChange={(event) => studio.editScene({ title: event.target.value }, 'title')}
-        />
+        <SceneTitle />
         <IconButton icon={Undo2} label="Undo" disabled={past.length === 0} onClick={() => studio.undo()} />
         <IconButton icon={Redo2} label="Redo" disabled={future.length === 0} onClick={() => studio.redo()} />
         <nav aria-label="Scene" className="order-1 flex w-full gap-1 md:order-none md:w-auto">
-          <Button variant="ghost" className="flex-1" onClick={() => setOpen('import')}>
+          <SaveButton onShowSaved={showSaved} />
+          <Button variant="ghost" className="flex-1 px-2 sm:px-4" onClick={() => setOpen('import')}>
             Import
           </Button>
-          <Button variant="ghost" className="flex-1" onClick={() => setOpen('export')}>
+          <Button variant="ghost" className="flex-1 px-2 sm:px-4" onClick={() => setOpen('export')}>
             Export
           </Button>
-          <Button className="flex-1" onClick={() => setOpen('share')}>
+          <Button className="flex-1 px-2 sm:px-4" onClick={() => setOpen('share')}>
             Share
           </Button>
         </nav>

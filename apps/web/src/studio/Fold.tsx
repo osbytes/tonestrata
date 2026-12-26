@@ -45,7 +45,7 @@ export function Fold({
           />
         </CollapsibleTrigger>
       </h3>
-      <CollapsibleContent className="grid gap-5 pt-1 pb-5">{children}</CollapsibleContent>
+      <CollapsibleContent className="grid grid-cols-1 gap-5 pt-1 pb-5">{children}</CollapsibleContent>
     </Collapsible>
   );
 }

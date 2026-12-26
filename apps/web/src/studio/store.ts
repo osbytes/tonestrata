@@ -1,13 +1,16 @@
 import { findPreset } from '@tonestrata/core/presets';
 import { type Layer, layerLabel, Scene } from '@tonestrata/core/scene';
 import { decodeScene, encodeScene, MAX_PAYLOAD_CHARS, ShareError } from '@tonestrata/core/share';
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import * as z from 'zod';
 import { ScenePlayer } from '../audio/player.ts';
+import { freeTitle, replaceSaved, SavedLinks, sameScene } from './savedLinks.ts';
 import { load, save } from './storage.ts';
 
 const LAST_KEY = 'tonestrata.last';
 const SAVED_KEY = 'tonestrata.saved';
+/** Which saved scene the last one belongs to. */
+const LAST_SAVED_KEY = 'tonestrata.lastSaved';
 const SOUNDS_KEY = 'tonestrata.savedSounds';
 const LETTER_KEYS_KEY = 'tonestrata.letterKeys';
 const VOLUME_KEY = 'tonestrata.volume';
@@ -50,6 +53,10 @@ interface StudioState {
 }
 
 const Saved = z.array(z.string());
+const LastSaved = z.object({ scene: z.string(), saved: z.string() }).nullable();
+
+/** How the open scene stands: not saved, saved and changed since, or saved as it is. */
+export type SaveState = 'new' | 'changed' | 'saved';
 
 class Studio {
   private listeners = new Set<() => void>();
@@ -58,6 +65,7 @@ class Studio {
   private hashTimer: ReturnType<typeof setTimeout> | undefined;
   private noticeId = 0;
   private tooBig = false;
+  private links = new SavedLinks();
   private state: StudioState;
   readonly player: ScenePlayer;
 
@@ -81,6 +89,8 @@ class Studio {
       view: 'layers',
       letterKeys: load(LETTER_KEYS_KEY, z.boolean(), true),
     };
+    for (const item of before ? [scene, before] : [scene])
+      this.links.set(item, savedAs(item, this.state.saved));
     this.player = new ScenePlayer(scene);
     this.player.setListener({ volume: this.state.volume, calibration: this.state.calibration, solo: [] });
     addEventListener('hashchange', () => this.openHash());
@@ -100,6 +110,7 @@ class Studio {
   /** Changes the scene. Pass a `key` for controls that change continuously, so a drag is one undo step. */
   change(scene: Scene, key = ''): void {
     if (scene === this.state.scene) return;
+    this.links.carry(this.state.scene, scene);
     const now = performance.now();
     const merge = key !== '' && key === this.lastKey && now - this.lastChange < MERGE_MS;
     this.lastKey = key;
@@ -118,10 +129,13 @@ class Studio {
     });
   }
 
-  /** Swaps in a different scene and says so, with a way back. */
-  open(scene: Scene, text?: string): void {
+  /** Swaps in a different scene and says so, with a way back. `payload` is its own when it is a saved one. */
+  open(scene: Scene, text?: string, payload?: string): void {
     this.lastKey = '';
-    this.change(scene);
+    // A copy, because the same preset may be in the history as something that was saved.
+    const opened = { ...scene };
+    this.links.set(opened, payload);
+    this.change(opened);
     this.set({ selected: undefined, arrival: this.state.arrival + 1, view: 'layers' });
     this.setSolo([]);
     this.player.restartSession();
@@ -256,18 +270,108 @@ class Studio {
 
   /** Saved scenes are share payloads, so they use the same versioned format as links. */
   saveScene(): void {
-    const payload = encodeScene(this.state.scene);
-    if (payload.length > MAX_PAYLOAD_CHARS) {
-      this.notify('This scene is too big to save here. Export it as a scene file instead.');
+    const { scene } = this.state;
+    // Read again: another tab may have saved since.
+    const before = load(SAVED_KEY, Saved, []);
+    const from = this.links.get(scene);
+    if (from === undefined || !before.includes(from)) {
+      this.addSaved(scene);
       return;
     }
+    if (this.saveState() === 'saved') {
+      this.notify(`${titleOf(scene)} is saved already`);
+      return;
+    }
+    if (this.swapSaved(from, scene))
+      this.notify(`Updated ${titleOf(scene)}`, this.undoSwap(from, scene, before));
+  }
+
+  /** Keeps the saved scene as it is, and saves the open one beside it. */
+  saveCopy(): void {
+    const taken = new Set(load(SAVED_KEY, Saved, []).flatMap((payload) => readSaved(payload)?.title ?? []));
+    const title = freeTitle(this.state.scene.title, taken);
+    // Its own object, so that the steps before still belong to the first one.
+    const copy = { ...this.state.scene, title };
+    this.links.set(copy, undefined);
+    if (!this.addSaved(copy)) return;
+    this.lastKey = '';
+    this.change(copy);
+  }
+
+  /** Renames a saved scene, and the open one when it is the same. */
+  renameSaved(payload: string, name: string): void {
+    const title = name.trim();
+    const scene = readSaved(payload);
+    if (!scene || !title || title === scene.title) return;
+    const before = load(SAVED_KEY, Saved, []);
+    const isOpen = this.links.get(this.state.scene) === payload;
+    const renamed = { ...scene, title };
+    if (!this.swapSaved(payload, renamed)) return;
+    if (isOpen) this.editScene({ title });
+    this.notify(`Renamed to ${title}`, () => {
+      this.undoSwap(payload, renamed, before)();
+      if (isOpen && this.links.get(this.state.scene) === payload) this.editScene({ title: scene.title });
+    });
+  }
+
+  saveState(): SaveState {
+    const { scene, saved } = this.state;
+    const payload = this.links.get(scene);
+    if (payload === undefined || !saved.includes(payload)) return 'new';
+    const kept = readSaved(payload);
+    return kept && sameScene(kept, scene) ? 'saved' : 'changed';
+  }
+
+  /** The saved scene that is open, if one is. */
+  openSaved(): string | undefined {
+    return this.links.get(this.state.scene);
+  }
+
+  private addSaved(scene: Scene): boolean {
+    const payload = this.payloadToSave(scene);
+    if (!payload) return false;
     const saved = [payload, ...load(SAVED_KEY, Saved, []).filter((item) => item !== payload)];
+    if (!this.putSaved(saved, () => this.links.assign(scene, payload))) return false;
+    this.notify(`Saved ${titleOf(scene)} in this browser`);
+    return true;
+  }
+
+  private swapSaved(from: string, scene: Scene): boolean {
+    const to = this.payloadToSave(scene);
+    if (!to) return false;
+    const saved = replaceSaved(load(SAVED_KEY, Saved, []), from, to);
+    return this.putSaved(saved, () => this.links.moved(from, to));
+  }
+
+  private undoSwap(from: string, scene: Scene, before: string[]): () => void {
+    return () => {
+      this.putSaved(before, () => this.links.moved(encodeScene(scene), from));
+    };
+  }
+
+  private payloadToSave(scene: Scene): string | undefined {
+    const payload = encodeScene(scene);
+    if (payload.length <= MAX_PAYLOAD_CHARS) return payload;
+    this.notify('This scene is too big to save here. Export it as a scene file instead.');
+    return undefined;
+  }
+
+  /** `relink` runs once the browser has taken the list, and before anyone sees it. */
+  private putSaved(saved: string[], relink?: () => void): boolean {
     if (!save(SAVED_KEY, saved)) {
       this.notify('This browser refused to save. Copy the link instead.');
-      return;
+      return false;
     }
+    relink?.();
     this.set({ saved });
-    this.notify('Saved in this browser');
+    this.rememberSaved(encodeScene(this.state.scene));
+    return true;
+  }
+
+  /** So that the scene still belongs to its saved one after the page is loaded again. */
+  private rememberSaved(scene: string): void {
+    const saved = this.links.get(this.state.scene);
+    save(LAST_SAVED_KEY, saved === undefined ? null : { scene, saved });
   }
 
   keepSound(layer: Layer): void {
@@ -298,13 +402,8 @@ class Studio {
   removeSaved(payload: string): void {
     // Read again: another tab may have saved since.
     const before = load(SAVED_KEY, Saved, []);
-    this.setSaved(before.filter((item) => item !== payload));
-    this.notify('Deleted from this browser', () => this.setSaved(before));
-  }
-
-  private setSaved(saved: string[]): void {
-    save(SAVED_KEY, saved);
-    this.set({ saved });
+    if (!this.putSaved(before.filter((item) => item !== payload))) return;
+    this.notify('Deleted from this browser', () => this.putSaved(before));
   }
 
   notify(text: string, undo: Notice['undo'] = false): void {
@@ -345,6 +444,7 @@ class Studio {
         location.pathname.startsWith('/s/') || location.pathname.startsWith('/p/') ? `/${hash}` : hash,
       );
       save(LAST_KEY, payload);
+      this.rememberSaved(payload);
     }, 400);
   }
 
@@ -361,6 +461,25 @@ class Studio {
     this.state = { ...this.state, ...change };
     for (const listener of this.listeners) listener();
   }
+}
+
+const titleOf = (scene: Scene) => scene.title || 'this scene';
+
+/** One saved by a newer version cannot be read, and is left alone. */
+export function readSaved(payload: string): Scene | undefined {
+  try {
+    return decodeScene(payload);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Which saved scene this one belonged to when the page was last open. */
+function savedAs(scene: Scene, saved: readonly string[]): string | undefined {
+  const payload = encodeScene(scene);
+  const last = load(LAST_SAVED_KEY, LastSaved, null);
+  if (last?.scene === payload) return last.saved;
+  return saved.includes(payload) ? payload : undefined;
 }
 
 /** A name no other sound has: "Pattern", then "Pattern 2". */
@@ -450,6 +569,11 @@ export const studio = new Studio();
 
 export function useStudio(): StudioState {
   return useSyncExternalStore(studio.subscribe, studio.getState);
+}
+
+export function useSaveState(): SaveState {
+  const { scene, saved } = useStudio();
+  return useMemo(() => studio.saveState(), [scene, saved]);
 }
 
 export function usePlayer() {

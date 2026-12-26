@@ -12,6 +12,7 @@ import {
   ClipboardCopy,
   CodeXml,
   Cog,
+  CopyPlus,
   Dices,
   Download,
   Headphones,
@@ -59,7 +60,7 @@ import { startLive } from './live.ts';
 import { removeSound } from './removeSound.ts';
 import type { Panel } from './Studio.tsx';
 import { copySound } from './soundClipboard.ts';
-import { studio, usePlayer, useStudio } from './store.ts';
+import { studio, usePlayer, useSaveState, useStudio } from './store.ts';
 import { shuffleScene, TIMERS } from './Transport.tsx';
 
 interface Action extends Searchable {
@@ -98,6 +99,7 @@ export function CommandMenu({
   const [page, setPage] = useState<Page>();
   const { scene, past, future, saved, savedSounds, solo, volume, view } = useStudio();
   const { status } = usePlayer();
+  const isSaved = useSaveState() !== 'new';
   const ai = useAi();
   const canTalk = voiceSettings(ai) !== undefined;
 
@@ -226,12 +228,24 @@ export function CommandMenu({
       {
         value: 'save',
         keys: 'Ctrl S',
-        label: 'Save in this browser',
-        also: 'bookmark favourite favorite keep store',
+        label: isSaved ? 'Update the saved scene' : 'Save in this browser',
+        also: 'bookmark favourite favorite keep store save',
         group: 'Scene',
         icon: icon(Bookmark),
         run: () => studio.saveScene(),
       },
+      ...(isSaved
+        ? [
+            {
+              value: 'save-copy',
+              label: 'Save as a new scene',
+              also: 'copy duplicate',
+              group: 'Scene',
+              icon: icon(CopyPlus),
+              run: () => studio.saveCopy(),
+            },
+          ]
+        : []),
       {
         value: 'evolve',
         label: scene.evolve > 0 ? 'Stop evolving' : 'Evolve as it plays',
@@ -339,7 +353,7 @@ export function CommandMenu({
         run: () => onOpen('shortcuts'),
       },
     ];
-  }, [scene, status, volume, solo, past, future, canTalk, server, onOpen]);
+  }, [scene, status, volume, solo, past, future, canTalk, server, onOpen, isSaved]);
 
   const scenes = useMemo((): Action[] => {
     const own = saved.flatMap((payload): Action[] => {
@@ -353,7 +367,7 @@ export function CommandMenu({
             group: 'Saved',
             ...searchableScene(saved),
             icon: icon(Bookmark),
-            run: () => studio.open(saved, `Opened ${saved.title}`),
+            run: () => studio.open(saved, `Opened ${saved.title}`, payload),
           },
         ];
       } catch {
