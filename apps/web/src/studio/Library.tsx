@@ -16,10 +16,18 @@ import { aboutLayer, search, searchPresets } from '@tonestrata/core/search';
 import { decodeScene } from '@tonestrata/core/share';
 import { variantsOf } from '@tonestrata/core/variants';
 import { cn } from 'cn';
-import { CodeXml, Play, Plus, Square, Trash2 } from 'lucide-react';
-import { memo, type ReactNode, useMemo, useState } from 'react';
+import { Bookmark, CodeXml, FolderOpen, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -28,7 +36,7 @@ import { IconButton } from './fields.tsx';
 import { preview, usePreview } from './preview.ts';
 import { type Carried, dragSource } from './soundDrag.ts';
 import { load, save } from './storage.ts';
-import { freeName, sceneOfSound, studio, useStudio } from './store.ts';
+import { freeName, readSaved, sceneOfSound, studio, useSaveState, useStudio } from './store.ts';
 
 const PANEL = 'flex min-h-0 flex-col gap-2';
 
@@ -95,44 +103,73 @@ function Core({ scene }: { scene: Scene }) {
 /**
  * An item that can be clicked or dragged onto the board. The item takes the pointer and lets it through its main
  * button, which is there for the keyboard and screen readers: Firefox does not drag anything by a button.
+ * Everything else it can do is in a menu, on a right click, a long press or the menu key.
  */
 function LibraryItem({
   sounds,
   canDrag,
   onPick,
+  name,
+  menu,
+  onMenuClosed,
   className,
   children,
 }: {
   sounds: Carried;
   canDrag: boolean;
   onPick: () => void;
+  name: string;
+  /** What its menu offers. */
+  menu: ReactNode;
+  /** Runs before the focus goes back to the item, and can keep it from going there. */
+  onMenuClosed?: (event: Event) => void;
   className?: string;
   children: ReactNode;
 }) {
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: keys press the button inside, and its click arrives here
-    <li
-      className={cn('group relative cursor-pointer rounded-md select-none hover:bg-accent', className)}
-      onClick={onPick}
-      {...(canDrag && dragSource(sounds))}
-    >
-      {children}
-    </li>
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: keys press the button inside, and its click arrives here */}
+        <li
+          className={cn(
+            'relative flex cursor-pointer items-center rounded-md select-none hover:bg-accent data-[state=open]:bg-accent',
+            className,
+          )}
+          onClick={onPick}
+          {...(canDrag && dragSource(sounds))}
+        >
+          {children}
+        </li>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-60" onCloseAutoFocus={onMenuClosed}>
+        <ContextMenuLabel>{name}</ContextMenuLabel>
+        {menu}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
 /** Plays an item where it is, so that nothing has to be opened to know what it sounds like. */
-function Listen({ id, name, scene }: { id: string; name: string; scene: () => Scene }) {
+function ListenItem({ id, scene }: { id: string; scene: () => Scene }) {
   const playing = usePreview() === id;
   return (
+    <ContextMenuItem onSelect={() => preview.toggle(id, scene())}>
+      {playing ? <Square /> : <Play />} {playing ? 'Stop' : 'Listen'}
+    </ContextMenuItem>
+  );
+}
+
+/** On an item only while it is being listened to: says which one that is, and stops it. */
+function StopListening({ id, name }: { id: string; name: string }) {
+  if (usePreview() !== id) return null;
+  return (
     <IconButton
-      className="flex-none text-muted-foreground aria-pressed:text-foreground pointer-fine:w-8"
-      icon={playing ? Square : Play}
-      label={playing ? `Stop ${name}` : `Listen to ${name}`}
-      aria-pressed={playing}
+      className="flex-none pointer-fine:w-8"
+      icon={Square}
+      label={`Stop ${name}`}
       onClick={(event) => {
         event.stopPropagation();
-        preview.toggle(id, scene());
+        preview.stop();
       }}
     />
   );
@@ -150,21 +187,40 @@ function SceneItem({
   scene,
   canDrag,
   onOpen,
-  onRemove,
+  note,
+  extra,
+  onMenuClosed,
 }: {
   id: string;
   scene: Scene;
   canDrag: boolean;
   onOpen: () => void;
-  onRemove?: () => void;
+  /** How it stands, said under its title. */
+  note?: string;
+  /** More for its menu. */
+  extra?: ReactNode;
+  onMenuClosed?: (event: Event) => void;
 }) {
-  const sounds = { layers: scene.layers, from: scene.title };
   return (
     <LibraryItem
-      sounds={sounds}
+      sounds={{ layers: scene.layers, from: scene.title }}
       canDrag={canDrag}
       onPick={() => take(onOpen)}
-      className="-ml-2 flex items-center"
+      name={scene.title}
+      onMenuClosed={onMenuClosed}
+      className="-ml-2"
+      menu={
+        <>
+          <ContextMenuItem onSelect={() => take(onOpen)}>
+            <FolderOpen /> Open
+          </ContextMenuItem>
+          <ListenItem id={id} scene={() => scene} />
+          <ContextMenuItem onSelect={() => take(() => studio.addLayers(scene.layers, scene.title))}>
+            <Plus /> Add its sounds to this scene
+          </ContextMenuItem>
+          {extra}
+        </>
+      }
     >
       <button
         type="button"
@@ -172,7 +228,8 @@ function SceneItem({
       >
         <Core scene={scene} />
         <span className="min-w-0">
-          <span className="block leading-tight font-medium">{scene.title}</span>
+          <span className="block leading-tight font-medium wrap-anywhere">{scene.title}</span>
+          {note && <span className="block text-sm leading-snug font-medium">{note}</span>}
           {scene.description && (
             <span className="block text-sm leading-snug text-pretty text-muted-foreground">
               {scene.description}
@@ -180,27 +237,174 @@ function SceneItem({
           )}
         </span>
       </button>
-      {/* Over the core sample, which is as big. The disc keeps the plus readable on any rock. */}
-      <IconButton
-        className="absolute top-1/2 left-2 h-14 w-11 -translate-y-1/2 rounded-sm opacity-0 group-hover:opacity-100 hover:bg-transparent focus-visible:opacity-100 dark:hover:bg-transparent pointer-coarse:h-14 pointer-coarse:w-11 pointer-coarse:opacity-100 [&_svg]:size-7 [&_svg]:rounded-full [&_svg]:bg-background/85 [&_svg]:p-1 [&_svg]:text-foreground hover:[&_svg]:bg-background"
-        icon={Plus}
-        label={`Add the sounds of ${scene.title} to this scene`}
-        onClick={(event) => {
-          event.stopPropagation();
-          take(() => studio.addLayers(scene.layers, scene.title));
+      <StopListening id={id} name={scene.title} />
+    </LibraryItem>
+  );
+}
+
+/** A saved scene, which can also be updated, renamed and deleted. */
+function SavedScene({
+  payload,
+  scene,
+  canDrag,
+  onPick,
+}: {
+  payload: string;
+  scene: Scene;
+  canDrag: boolean;
+  onPick: () => void;
+}) {
+  const state = useSaveState();
+  const isOpen = studio.openSaved() === payload;
+  const [renaming, setRenaming] = useState(false);
+  /** Closing the menu gives the focus back to the item, so the name has to wait for that. */
+  const wantsName = useRef(false);
+  if (renaming)
+    return (
+      <RenameScene
+        scene={scene}
+        onDone={(title) => {
+          setRenaming(false);
+          if (title !== undefined) studio.renameSaved(payload, title);
         }}
       />
-      <Listen id={id} name={scene.title} scene={() => scene} />
-      {onRemove && (
-        <IconButton
-          icon={Trash2}
-          label={`Delete ${scene.title}`}
-          onClick={(event) => {
-            event.stopPropagation();
-            onRemove();
-          }}
+    );
+  return (
+    <SceneItem
+      id={payload}
+      scene={scene}
+      canDrag={canDrag}
+      note={isOpen ? (state === 'changed' ? 'Open now, with changes to save' : 'Open now') : undefined}
+      onOpen={() => {
+        studio.open(scene, `Opened ${scene.title}`, payload);
+        onPick();
+      }}
+      onMenuClosed={(event) => {
+        if (!wantsName.current) return;
+        wantsName.current = false;
+        event.preventDefault();
+        setRenaming(true);
+      }}
+      extra={
+        <>
+          <ContextMenuSeparator />
+          {isOpen && state === 'changed' && (
+            <ContextMenuItem onSelect={() => studio.saveScene()}>
+              <Bookmark /> Update with your changes
+            </ContextMenuItem>
+          )}
+          <ContextMenuItem
+            onSelect={() => {
+              wantsName.current = true;
+            }}
+          >
+            <Pencil /> Rename
+          </ContextMenuItem>
+          <ContextMenuItem variant="destructive" onSelect={() => studio.removeSaved(payload)}>
+            <Trash2 /> Delete
+          </ContextMenuItem>
+        </>
+      }
+    />
+  );
+}
+
+/** Enter and leaving the field apply the name, Escape keeps the old one. */
+function RenameScene({ scene, onDone }: { scene: Scene; onDone: (title?: string) => void }) {
+  const done = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    field.current?.focus();
+    field.current?.select();
+  }, []);
+  const finish = (title?: string) => {
+    // Taking the field away blurs it, which would answer a second time.
+    if (done.current) return;
+    done.current = true;
+    onDone(title);
+  };
+  return (
+    <li className="-ml-2 flex min-h-17 items-center gap-3 py-1.5 pr-1 pl-2">
+      <Core scene={scene} />
+      <Input
+        ref={field}
+        data-unsaved=""
+        aria-label={`New name for ${scene.title}`}
+        defaultValue={scene.title}
+        maxLength={80}
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        onBlur={(event) => finish(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') finish(event.currentTarget.value);
+          else if (event.key === 'Escape') finish();
+          else return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      />
+    </li>
+  );
+}
+
+function SoundEntry({
+  id,
+  name,
+  layer,
+  scene,
+  canDrag,
+  className,
+  onPick,
+  onRemove,
+}: {
+  id: string;
+  name: string;
+  layer: Layer;
+  /** What to play to hear it. */
+  scene: () => Scene;
+  canDrag: boolean;
+  className?: string;
+  onPick: () => void;
+  onRemove?: () => void;
+}) {
+  return (
+    <LibraryItem
+      sounds={{ layers: [layer] }}
+      canDrag={canDrag}
+      className={className}
+      onPick={onPick}
+      name={name}
+      menu={
+        <>
+          <ContextMenuItem onSelect={onPick}>
+            <Plus /> Add to this scene
+          </ContextMenuItem>
+          <ListenItem id={id} scene={scene} />
+          {onRemove && (
+            <>
+              <ContextMenuSeparator />
+              <ContextMenuItem variant="destructive" onSelect={onRemove}>
+                <Trash2 /> Delete
+              </ContextMenuItem>
+            </>
+          )}
+        </>
+      }
+    >
+      <Button
+        variant="ghost"
+        className="pointer-events-none h-full min-h-10 min-w-0 flex-1 justify-start px-2 py-1.5 text-left leading-tight font-normal whitespace-normal pointer-coarse:h-full pointer-coarse:min-h-11"
+        aria-label={`Add ${name}`}
+      >
+        <span
+          className="size-3.5 flex-none rounded-xs"
+          style={{ background: layerColor(layer) }}
+          aria-hidden="true"
         />
-      )}
+        <span className="min-w-0 wrap-break-word">{name}</span>
+      </Button>
+      <StopListening id={id} name={name} />
     </LibraryItem>
   );
 }
@@ -408,36 +612,20 @@ function Sounds({ onPick, canDrag }: { onPick: () => void; canDrag: boolean }) {
             </GroupHeading>
             <ul className="grid grid-cols-2">
               {items.map(({ label: name, layer }, index) => (
-                <LibraryItem
+                <SoundEntry
                   key={`${name}-${index}`}
-                  sounds={{ layers: [layer] }}
+                  id={`${title}-${name}-${index}`}
+                  name={name}
+                  layer={layer}
+                  scene={() => sceneOfSound(layer, studio.getState().scene)}
                   canDrag={canDrag}
-                  className="flex items-center"
                   onPick={() => {
                     take(() => studio.addLayers([layer]));
                     // The next one is another idea.
                     if (title === PARTS_GROUP) setSeed(randomSeed());
                     onPick();
                   }}
-                >
-                  <Button
-                    variant="ghost"
-                    className="pointer-events-none h-full min-h-10 min-w-0 flex-1 justify-start pr-0 pl-2 py-1.5 text-left leading-tight font-normal whitespace-normal pointer-coarse:h-full pointer-coarse:min-h-11"
-                    aria-label={`Add ${name}`}
-                  >
-                    <span
-                      className="size-3.5 flex-none rounded-xs"
-                      style={{ background: layerColor(layer) }}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 wrap-break-word">{name}</span>
-                  </Button>
-                  <Listen
-                    id={`${title}-${name}-${index}`}
-                    name={name}
-                    scene={() => sceneOfSound(layer, studio.getState().scene)}
-                  />
-                </LibraryItem>
+                />
               ))}
             </ul>
           </section>
@@ -475,84 +663,49 @@ function Saved({ onPick, canDrag }: { onPick: () => void; canDrag: boolean }) {
   const scenes = useMemo(
     () =>
       saved.flatMap((payload) => {
-        try {
-          return [{ payload, scene: decodeScene(payload) }];
-        } catch {
-          return [];
-        }
+        const scene = readSaved(payload);
+        return scene ? [{ payload, scene }] : [];
       }),
     [saved],
   );
   return (
-    <>
-      <Button variant="outline" className="self-start" onClick={() => studio.saveScene()}>
-        Save this scene
-      </Button>
-      <List>
-        {scenes.length + sounds.length === 0 && (
-          <p className="mt-3 text-sm text-muted-foreground">
-            Scenes you save stay in this browser, and so do single sounds: open one and choose “Save to my
-            sounds”. To keep anything elsewhere, copy its link.
-          </p>
-        )}
-        {sounds.length > 0 && (
-          <section>
-            <GroupHeading>{MINE}</GroupHeading>
-            <ul>
-              {sounds.map(({ payload, layer, scene }) => (
-                <LibraryItem
-                  key={payload}
-                  sounds={{ layers: [layer] }}
-                  canDrag={canDrag}
-                  className="-ml-2 flex items-center"
-                  onPick={() => {
-                    take(() => studio.addLayers([layer]));
-                    onPick();
-                  }}
-                >
-                  <Button
-                    variant="ghost"
-                    className="pointer-events-none min-w-0 flex-1 justify-start px-2 text-left font-normal whitespace-normal"
-                    aria-label={`Add ${scene.title}`}
-                  >
-                    <span
-                      className="size-3.5 flex-none rounded-xs"
-                      style={{ background: layerColor(layer) }}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 wrap-anywhere">{scene.title}</span>
-                  </Button>
-                  <Listen id={payload} name={scene.title} scene={() => scene} />
-                  <IconButton
-                    icon={Trash2}
-                    label={`Delete ${scene.title}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      studio.removeKeptSound(payload);
-                    }}
-                  />
-                </LibraryItem>
-              ))}
-            </ul>
-          </section>
-        )}
-        {scenes.length > 0 && sounds.length > 0 && <GroupHeading>My scenes</GroupHeading>}
-        <ul>
-          {scenes.map(({ payload, scene }) => (
-            <SceneItem
-              key={payload}
-              id={payload}
-              scene={scene}
-              canDrag={canDrag}
-              onOpen={() => {
-                studio.open(scene, `Opened ${scene.title}`);
-                onPick();
-              }}
-              onRemove={() => studio.removeSaved(payload)}
-            />
-          ))}
-        </ul>
-      </List>
-    </>
+    <List>
+      {scenes.length + sounds.length === 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          Press Save at the top to keep the open scene in this browser. Single sounds can be kept too:
+          right-click or long-press one and choose “Save to my sounds”. To keep anything elsewhere, copy its
+          link.
+        </p>
+      )}
+      {sounds.length > 0 && (
+        <section>
+          <GroupHeading>{MINE}</GroupHeading>
+          <ul>
+            {sounds.map(({ payload, layer, scene }) => (
+              <SoundEntry
+                key={payload}
+                id={payload}
+                name={scene.title}
+                layer={layer}
+                scene={() => scene}
+                canDrag={canDrag}
+                className="-ml-2"
+                onPick={() => {
+                  take(() => studio.addLayers([layer]));
+                  onPick();
+                }}
+                onRemove={() => studio.removeKeptSound(payload)}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+      {scenes.length > 0 && sounds.length > 0 && <GroupHeading>My scenes</GroupHeading>}
+      <ul>
+        {scenes.map(({ payload, scene }) => (
+          <SavedScene key={payload} payload={payload} scene={scene} canDrag={canDrag} onPick={onPick} />
+        ))}
+      </ul>
+    </List>
   );
 }

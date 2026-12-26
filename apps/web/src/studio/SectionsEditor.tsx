@@ -43,9 +43,12 @@ export function SectionsEditor() {
           key={index}
           aria-label={section.name || `Section ${index + 1}`}
           aria-current={current === index ? 'step' : undefined}
-          className={cn('grid gap-3 rounded-md border p-3', current === index && 'border-foreground')}
+          className={cn(
+            'grid grid-cols-1 gap-3 rounded-md border p-3',
+            current === index && 'border-foreground',
+          )}
         >
-          <div className="grid grid-cols-[1fr_6.5rem_auto] items-end gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_6.5rem_auto] items-end gap-2">
             <TextField
               label="Name"
               value={section.name}

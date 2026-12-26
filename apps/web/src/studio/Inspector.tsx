@@ -61,7 +61,7 @@ export function LayerInspector({ index }: { index: number }) {
   if (!layer) return null;
   const edit = (change: Partial<Layer>, key?: string) => studio.editLayer(index, change, key);
   return (
-    <div className="grid gap-5" key={`${opening}-${layer.kind}`}>
+    <div className="grid grid-cols-1 gap-5" key={`${opening}-${layer.kind}`}>
       <div className="-mx-2 flex items-center">
         <IconButton
           icon={ArrowUp}
@@ -410,7 +410,7 @@ export function Bands({
   onChange: (values: number[]) => void;
 }) {
   return (
-    <fieldset className="grid gap-2">
+    <fieldset className="grid grid-cols-1 gap-2">
       <legend className="mb-2 text-sm font-medium">{label}</legend>
       <div className="grid grid-cols-10">
         {BAND_HZ.map((frequency, band) => (
@@ -485,7 +485,7 @@ export function SceneInspector() {
   const [bell, setBell] = useState(session.bell);
   useEffect(() => setBell(session.bell), [session.bell]);
   return (
-    <div className="grid gap-5">
+    <div className="grid grid-cols-1 gap-5">
       <Field className="gap-2">
         <FieldLabel htmlFor="scene-description">Description</FieldLabel>
         <Textarea

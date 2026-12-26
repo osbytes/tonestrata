@@ -26,7 +26,8 @@ ffmpeg is optional: with it, chat apps can play a scene right in the link previe
 - **Start from 99 checked scenes**: noise, sleep, focus, weather, nature, places, meditation, music, and backing
   tracks with the lead left out. Every one is measured for loudness, clipping and silence by `pnpm vet`.
 - **Choose the kind of each sound**: rain on a tin roof, a tent or a window; a typewriter or a laptop; a steam train or
-  the underground. Say it, or pick it from the sound's panel, and listen to anything in the library before you add it.
+  the underground. Say it, or pick it from the sound's panel, and listen to anything in the library before you add it:
+  right-click it, or press and hold.
 - **Name and keep your sounds**: type over the name of any sound or pattern, save it to use in other scenes, or copy it
   and paste it into one. A copied sound is a link, so it can go to a friend too.
 - **Mix**: each sound is a stratum; drag it to set its level, or right-click for everything else. Slow drift, one

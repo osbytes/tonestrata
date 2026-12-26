@@ -7,7 +7,7 @@ const SHORTCUTS = [
   ['Space', 'Play or pause'],
   ['Ctrl Z', 'Undo'],
   ['Ctrl Y', 'Redo'],
-  ['Ctrl S', 'Save in this browser'],
+  ['Ctrl S', 'Save or update the scene in this browser'],
   ['F2', 'Rename the focused sound'],
   ['Ctrl C', 'Copy the focused sound'],
   ['Ctrl V', 'Paste a sound, a link or Strudel code'],
